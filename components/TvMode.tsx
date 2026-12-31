@@ -1,0 +1,391 @@
+import React, { useEffect, useState, useMemo } from 'react';
+import { motion } from 'motion/react';
+import { Globe, Timer, Clock, Minimize2, Maximize2, X, CheckCircle2, Tv } from 'lucide-react';
+import { TransitionStatus, AppTranslations } from '../types';
+import Background from './Background';
+import Fireworks from './Fireworks';
+
+interface TvModeProps {
+  localStatus: TransitionStatus | null;
+  statuses: TransitionStatus[];
+  nextArrival: TransitionStatus | undefined;
+  countdownParts: {
+    days: string;
+    hours: string;
+    minutes: string;
+    seconds: string;
+  };
+  formatParts: (ms: number) => {
+    days: string;
+    hours: string;
+    minutes: string;
+    seconds: string;
+  };
+  showFireworks: boolean;
+  isReceiverOnly?: boolean;
+  onExit: () => void;
+  t: AppTranslations;
+  theme: 'dark' | 'light';
+}
+
+interface WakeLockSentinelLike {
+  release: () => Promise<void>;
+}
+
+const TvMode: React.FC<TvModeProps> = ({
+  localStatus,
+  statuses,
+  nextArrival,
+  countdownParts,
+  formatParts,
+  showFireworks,
+  isReceiverOnly = false,
+  onExit,
+  t,
+  theme,
+}) => {
+  const isDark = theme === 'dark';
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Keep the screen awake while TV mode is active (when supported by browser)
+  useEffect(() => {
+    let sentinel: WakeLockSentinelLike | null = null;
+    let active = true;
+
+    const requestWakeLock = async () => {
+      try {
+        const nav = navigator as Navigator & {
+          wakeLock?: { request: (type: 'screen') => Promise<WakeLockSentinelLike> };
+        };
+        if (nav.wakeLock && active) {
+          sentinel = await nav.wakeLock.request('screen');
+        }
+      } catch {
+        // Wake Lock may be unavailable or denied; ignore gracefully
+      }
+    };
+
+    requestWakeLock();
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        requestWakeLock();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', handleVisibility);
+      sentinel?.release().catch(() => {});
+    };
+  }, []);
+
+  // Track fullscreen changes
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    onFsChange();
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  // Auto-hide controls after inactivity for a clean broadcast look on TV
+  useEffect(() => {
+    if (isReceiverOnly) {
+      setControlsVisible(false);
+      return;
+    }
+
+    let timeoutId: number;
+    const show = () => {
+      setControlsVisible(true);
+      window.clearTimeout(timeoutId);
+      timeoutId = window.setTimeout(() => setControlsVisible(false), 3500);
+    };
+
+    show();
+    window.addEventListener('mousemove', show);
+    window.addEventListener('touchstart', show);
+    window.addEventListener('keydown', show);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      window.removeEventListener('mousemove', show);
+      window.removeEventListener('touchstart', show);
+      window.removeEventListener('keydown', show);
+    };
+  }, [isReceiverOnly]);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch {
+      // Fullscreen may be blocked in some contexts
+    }
+  };
+
+  const arrivedCount = useMemo(() => statuses.filter((s) => s.isIn2027).length, [statuses]);
+  const totalCount = statuses.length;
+  const progressPercent = totalCount > 0 ? Math.min(100, Math.round((arrivedCount / totalCount) * 100)) : 0;
+
+  const recentArrived = useMemo(() => {
+    return statuses
+      .filter((s) => s.isIn2027)
+      .slice(-8)
+      .reverse();
+  }, [statuses]);
+
+  const nextParts = nextArrival ? formatParts(nextArrival.timeTo2027) : null;
+  const nextDisplay = nextParts
+    ? nextParts.days !== '00'
+      ? `${nextParts.days}${t.dayShort} ${nextParts.hours}${t.hourShort} ${nextParts.minutes}${t.minuteShort} ${nextParts.seconds}s`
+      : `${nextParts.hours}:${nextParts.minutes}:${nextParts.seconds}`
+    : '';
+
+  return (
+    <div
+      className={`fixed inset-0 z-50 flex flex-col justify-between overflow-hidden select-none ${
+        isDark ? 'text-slate-100 bg-black' : 'text-slate-900 bg-white'
+      }`}
+    >
+      <Background theme={theme} />
+      {showFireworks && <Fireworks title={t.fireworksTitle} />}
+
+      {/* Top TV Broadcast Header */}
+      <header className="relative z-10 flex items-center justify-between px-6 md:px-12 pt-5 md:pt-8">
+        <div className="flex items-center gap-3 md:gap-4">
+          <div className="w-10 h-10 md:w-12 md:h-12 rounded-2xl flex items-center justify-center bg-gradient-to-br from-blue-600 to-indigo-700 shadow-lg shadow-blue-900/30 ring-1 ring-white/10">
+            <Globe className="text-white" size={24} />
+          </div>
+          <div>
+            <h1 className={`text-lg md:text-2xl font-black tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+              {t.appTitle}
+            </h1>
+            <div className="flex items-center gap-2 text-[11px] md:text-xs font-semibold uppercase tracking-widest text-emerald-500">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <Tv size={12} />
+              <span>{t.tvCastBadge}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 md:gap-4">
+          {localStatus && (
+            <div
+              className={`hidden sm:flex items-center gap-2.5 px-4 py-2 rounded-full border backdrop-blur-xl ${
+                isDark ? 'bg-white/5 border-white/10 text-slate-200' : 'bg-white/80 border-slate-200 text-slate-800'
+              }`}
+            >
+              <Clock size={16} className="text-blue-400" />
+              <span className="font-mono text-sm md:text-base font-bold tabular-nums">{localStatus.localTime}</span>
+              <span className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{localStatus.zone}</span>
+            </div>
+          )}
+
+          {!isReceiverOnly && (
+            <div
+              className={`flex items-center gap-2 transition-opacity duration-300 ${
+                controlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+              }`}
+            >
+              <button
+                onClick={toggleFullscreen}
+                className={`p-2.5 rounded-xl border backdrop-blur-xl transition-colors ${
+                  isDark
+                    ? 'bg-white/10 border-white/10 text-white hover:bg-white/20'
+                    : 'bg-white border-slate-200 text-slate-900 hover:bg-slate-100 shadow-sm'
+                }`}
+                aria-label={t.tvModeFullscreen}
+                title={t.tvModeFullscreen}
+              >
+                {isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+              </button>
+              <button
+                onClick={onExit}
+                className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl border backdrop-blur-xl text-sm font-semibold transition-colors ${
+                  isDark
+                    ? 'bg-white/10 border-white/10 text-white hover:bg-white/20'
+                    : 'bg-white border-slate-200 text-slate-900 hover:bg-slate-100 shadow-sm'
+                }`}
+                aria-label={t.tvModeExit}
+              >
+                <X size={18} />
+                <span className="hidden md:inline">{t.tvModeExit}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
+
+      {/* Center Giant Local Countdown */}
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 md:px-12 py-4">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.96 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="w-full max-w-6xl text-center"
+        >
+          <p
+            className={`text-xs sm:text-sm md:text-lg font-bold uppercase tracking-[0.25em] mb-4 md:mb-6 ${
+              localStatus?.isIn2027 ? 'text-emerald-400' : isDark ? 'text-blue-300' : 'text-blue-600'
+            }`}
+          >
+            {localStatus?.isIn2027 ? t.welcome : t.tvLocalCountdown}
+          </p>
+
+          {localStatus?.isIn2027 ? (
+            <div className="py-4 md:py-8">
+              <p className="text-6xl sm:text-7xl md:text-9xl lg:text-[10rem] font-black tracking-tighter bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-300 animate-pop leading-none">
+                {t.happyNewYear}
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-5 md:gap-7 max-w-5xl mx-auto">
+              {[
+                { key: 'days', val: countdownParts.days, label: t.days, gold: false },
+                { key: 'hrs', val: countdownParts.hours, label: t.hrs, gold: false },
+                { key: 'min', val: countdownParts.minutes, label: t.min, gold: false },
+                { key: 'sec', val: countdownParts.seconds, label: t.sec, gold: true },
+              ].map((item) => (
+                <div
+                  key={item.key}
+                  className={`relative overflow-hidden rounded-3xl border backdrop-blur-2xl py-5 sm:py-7 md:py-10 px-3 shadow-2xl ${
+                    item.gold
+                      ? isDark
+                        ? 'bg-gradient-to-b from-slate-900/50 to-amber-900/25 border-amber-500/30 shadow-amber-900/20'
+                        : 'bg-white/90 border-amber-300 shadow-amber-200/50'
+                      : isDark
+                        ? 'bg-slate-900/45 border-white/15 shadow-black/40'
+                        : 'bg-white/85 border-slate-200 shadow-slate-300/40'
+                  }`}
+                >
+                  {item.gold && <div className="absolute inset-0 bg-amber-500/5 pointer-events-none" />}
+                  <span
+                    key={item.val}
+                    className={`relative z-10 block font-mono font-black tracking-tighter tabular-nums leading-none text-5xl sm:text-6xl md:text-8xl lg:text-9xl animate-slide-up ${
+                      item.gold ? 'text-gradient-gold' : isDark ? 'text-white' : 'text-slate-900'
+                    }`}
+                  >
+                    {item.val}
+                  </span>
+                  <span
+                    className={`relative z-10 block mt-2 md:mt-4 text-[11px] sm:text-xs md:text-sm font-bold uppercase tracking-[0.2em] ${
+                      item.gold ? 'text-amber-500' : isDark ? 'text-slate-400' : 'text-slate-500'
+                    }`}
+                  >
+                    {item.label}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </motion.div>
+      </main>
+
+      {/* Bottom TV Info Strip: Next Country + Global Progress */}
+      <footer className="relative z-10 px-6 md:px-12 pb-6 md:pb-10">
+        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6">
+          {/* Next Country Card */}
+          <div
+            className={`lg:col-span-7 rounded-3xl border backdrop-blur-2xl p-5 md:p-6 shadow-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+              isDark
+                ? 'bg-blue-950/35 border-blue-400/25'
+                : 'bg-white/90 border-blue-200'
+            }`}
+          >
+            {nextArrival ? (
+              <>
+                <div className="flex items-center gap-4 md:gap-5 min-w-0">
+                  <div className={`w-16 h-11 md:w-20 md:h-14 rounded-xl overflow-hidden shadow-lg border flex-shrink-0 ${isDark ? 'border-white/15' : 'border-slate-200'}`}>
+                    <img
+                      src={`https://flagcdn.com/w160/${nextArrival.code.toLowerCase()}.png`}
+                      alt={nextArrival.country}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] md:text-xs font-bold uppercase tracking-widest text-blue-400 flex items-center gap-1.5 mb-1">
+                      <Timer size={14} />
+                      <span>{t.nextArrival}</span>
+                    </p>
+                    <p className={`text-2xl md:text-3xl font-black truncate leading-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                      {nextArrival.country}
+                    </p>
+                    <p className={`text-xs md:text-sm font-mono truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                      {nextArrival.zone}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="sm:text-right flex-shrink-0">
+                  <p className={`font-mono font-black tabular-nums tracking-tight text-3xl md:text-4xl ${isDark ? 'text-blue-200' : 'text-blue-700'}`}>
+                    {nextDisplay}
+                  </p>
+                  <p className={`text-[10px] md:text-xs font-bold uppercase tracking-widest mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                    {t.remaining}
+                  </p>
+                </div>
+              </>
+            ) : (
+              <div className="flex items-center gap-3 text-emerald-400 py-2">
+                <CheckCircle2 size={28} />
+                <p className="text-xl md:text-2xl font-black">{t.tvAllArrived}</p>
+              </div>
+            )}
+          </div>
+
+          {/* Global Progress Card */}
+          <div
+            className={`lg:col-span-5 rounded-3xl border backdrop-blur-2xl p-5 md:p-6 shadow-2xl flex flex-col justify-between gap-3 ${
+              isDark
+                ? 'bg-slate-900/45 border-white/10'
+                : 'bg-white/90 border-slate-200'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <span className={`text-xs font-bold uppercase tracking-widest ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                {t.tvProgressLabel}
+              </span>
+              <span className="font-mono text-lg md:text-xl font-black text-emerald-400 tabular-nums">
+                {arrivedCount} / {totalCount} ({progressPercent}%)
+              </span>
+            </div>
+
+            <div className={`h-2.5 w-full rounded-full overflow-hidden border ${isDark ? 'bg-black/30 border-white/10' : 'bg-slate-100 border-slate-200'}`}>
+              <div
+                className="h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-blue-500 transition-all duration-700"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+
+            {recentArrived.length > 0 && (
+              <div className="flex items-center gap-2 overflow-hidden pt-1">
+                <span className={`text-[10px] font-bold uppercase tracking-wider flex-shrink-0 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                  {t.tvRecentlyArrived}:
+                </span>
+                <div className="flex items-center gap-1.5 overflow-hidden">
+                  {recentArrived.map((s) => (
+                    <img
+                      key={s.zone}
+                      src={`https://flagcdn.com/w40/${s.code.toLowerCase()}.png`}
+                      alt={s.country}
+                      title={s.country}
+                      className="w-6 h-4 rounded-[3px] object-cover border border-white/15 flex-shrink-0"
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+};
+
+export default TvMode;

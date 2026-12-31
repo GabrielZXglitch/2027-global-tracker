@@ -1,22 +1,58 @@
+export type SubRegionKey =
+  | 'east'
+  | 'central'
+  | 'mountain'
+  | 'west'
+  | 'alaska'
+  | 'hawaii'
+  | 'chatham'
+  | 'azores'
+  | 'manaus'
+  | 'noronha'
+  | 'acre'
+  | 'perth'
+  | 'adelaide'
+  | 'darwin'
+  | 'brisbane'
+  | 'kaliningrad'
+  | 'yekaterinburg'
+  | 'novosibirsk'
+  | 'vladivostok'
+  | 'kamchatka'
+  | 'vancouver'
+  | 'edmonton'
+  | 'winnipeg'
+  | 'toronto'
+  | 'halifax'
+  | 'stJohns'
+  | 'tijuana'
+  | 'cancun'
+  | 'makassar'
+  | 'jayapura'
+  | 'canary'
+  | 'saoPaulo';
 
 export interface TimeZoneData {
   zone: string;
   country: string;
-  code: string; // ISO 2-digit country code
+  code: string; // ISO 3166-1 alpha-2 country code
   continent: string;
-  offset: number; // in minutes
+  offset: number; // nominal offset in minutes (computed accurately at runtime for NY 2027)
   cities: string[];
+  subRegionKey?: SubRegionKey;
 }
 
-// Added offset property to support sorting and calculations in the UI
 export interface TransitionStatus {
   zone: string;
-  country: string;
+  country: string; // localized display name
+  rawCountry: string; // original English reference name
   code: string;
+  continent: string;
+  cities: string[];
   isIn2027: boolean;
   localTime: string;
   timeTo2027: number; // in milliseconds (negative if already in 2027)
-  offset: number;
+  offset: number; // exact offset in minutes at NY 2027
 }
 
 export interface CelebrationInsight {
@@ -34,16 +70,23 @@ export interface AppTranslations {
   heroSubtitle: string;
   globalTransition: string;
   localTime: string;
+  localHorizon: string;
   happyNewYear: string;
+  fireworksTitle: string;
+  in2027: string;
   days: string;
   hrs: string;
   min: string;
   sec: string;
+  hourShort: string;
+  minuteShort: string;
   nextArrival: string;
+  nextBadge: string;
   remaining: string;
   globalStatus: string;
   remainingCount: string;
   learnTraditions: string;
+  addToCalendar: string;
   searchPlaceholder: string;
   welcome: string;
   celebrating: string;
@@ -66,4 +109,32 @@ export interface AppTranslations {
   insightGenerated: string;
   dayShort: string;
   timelineTitle: string;
+  timelineSubtitle: string;
+  zones: string;
+  toggleTheme: string;
+  selectLanguage: string;
+  calendarEventTitle: string;
+  calendarEventDesc: string;
+  autoLanguageLabel: string;
+  castToTv: string;
+  castModalTitle: string;
+  castModalSubtitle: string;
+  castDirectBtn: string;
+  castStopBtn: string;
+  castConnecting: string;
+  castActiveLabel: string;
+  castMirrorBtn: string;
+  castNotSupportedNote: string;
+  castErrorMsg: string;
+  castGuideChromecast: string;
+  castGuideMiracast: string;
+  castGuideAirplay: string;
+  tvModeExit: string;
+  tvModeFullscreen: string;
+  tvRecentlyArrived: string;
+  tvLocalCountdown: string;
+  tvProgressLabel: string;
+  tvAllArrived: string;
+  tvCastBadge: string;
+  subRegions: Record<SubRegionKey, string>;
 }

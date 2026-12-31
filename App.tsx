@@ -1,12 +1,22 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { motion } from 'motion/react';
-import { TIMEZONES, TARGET_DATE_UTC, TARGET_YEAR, LANGUAGES, TRANSLATIONS, Language } from './constants';
+import {
+  TIMEZONES,
+  TARGET_YEAR,
+  LANGUAGES,
+  TRANSLATIONS,
+  Language,
+  detectDeviceLanguage,
+  getZoneArrivalUTC,
+} from './constants';
 import { TransitionStatus, CelebrationInsight, AppTranslations } from './types';
 import TimeCard from './components/TimeCard';
 import InsightPanel from './components/InsightPanel';
 import Fireworks from './components/Fireworks';
 import Background from './components/Background';
 import Timeline from './components/Timeline';
+import TvMode from './components/TvMode';
+import CastModal from './components/CastModal';
 import { getCelebrationInsight } from './services/geminiService';
 import { 
   initAudio, 
@@ -15,7 +25,38 @@ import {
   playTick, 
   playRandomEffect 
 } from './services/audioService';
-import { Globe, Timer, Search, LayoutGrid, List, MapPin, Sparkles, CheckCircle2, Clock, ChevronRight, Languages as LangIcon, Sun, Moon } from 'lucide-react';
+import { Globe, Timer, Search, LayoutGrid, List, MapPin, Sparkles, CheckCircle2, Clock, ChevronRight, Languages as LangIcon, Sun, Moon, Cast } from 'lucide-react';
+
+interface PresentationConnectionLike {
+  state?: string;
+  send: (data: string) => void;
+  close: () => void;
+  terminate?: () => void;
+  onmessage: ((event: { data: string }) => void) | null;
+  onclose: (() => void) | null;
+  onterminate?: (() => void) | null;
+}
+
+interface PresentationRequestLike {
+  start: () => Promise<PresentationConnectionLike>;
+}
+
+type PresentationRequestCtor = new (urls: string | string[]) => PresentationRequestLike;
+
+interface NavigatorWithPresentation extends Navigator {
+  presentation?: {
+    receiver?: {
+      connectionList: Promise<{
+        connections: PresentationConnectionLike[];
+        onconnectionavailable: ((event: { connection: PresentationConnectionLike }) => void) | null;
+      }>;
+    };
+  };
+}
+
+interface WindowWithPresentation extends Window {
+  PresentationRequest?: PresentationRequestCtor;
+}
 
 const formatFullCountdownParts = (ms: number) => {
   if (ms <= 0) return { days: "00", hours: "00", minutes: "00", seconds: "00" };
@@ -47,23 +88,117 @@ const App: React.FC = () => {
 
   const hasCelebratedRef = useRef<boolean>(false);
 
-  // Theme State
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
-  const isDark = theme === 'dark';
-
-  // Language State: Initialize based on device language
-  const [language, setLanguage] = useState<Language>(() => {
+  // Detect dedicated TV receiver launch (?tv=1)
+  const [isTvReceiver] = useState<boolean>(() => {
     try {
-      if (typeof navigator === 'undefined') return 'en';
-      const browserLang = navigator.language.split('-')[0];
-      const isSupported = LANGUAGES.some(l => l.code === browserLang);
-      return isSupported ? (browserLang as Language) : 'en';
+      const params = new URLSearchParams(window.location.search);
+      return params.get('tv') === '1';
     } catch {
-      return 'en';
+      return false;
     }
   });
-  
+  const [isTvMode, setIsTvMode] = useState(false);
+  const [castModalOpen, setCastModalOpen] = useState(false);
+  const [isCasting, setIsCasting] = useState(false);
+  const [isCastConnecting, setIsCastConnecting] = useState(false);
+  const [castError, setCastError] = useState<string | null>(null);
+  const presentationConnRef = useRef<PresentationConnectionLike | null>(null);
+  const castSupported = useMemo(() => {
+    return typeof window !== 'undefined' && typeof (window as WindowWithPresentation).PresentationRequest === 'function';
+  }, []);
+
+  // Theme State (respect optional ?theme= param for TV receiver)
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      const paramTheme = new URLSearchParams(window.location.search).get('theme');
+      if (paramTheme === 'light' || paramTheme === 'dark') return paramTheme;
+    } catch {
+      // ignore
+    }
+    return 'dark';
+  });
+  const isDark = theme === 'dark';
+
+  // Language State: Automatically sync with device language (or ?lang= param on TV receiver)
+  const [followDeviceLang, setFollowDeviceLang] = useState(() => {
+    try {
+      const paramLang = new URLSearchParams(window.location.search).get('lang');
+      return !paramLang || !LANGUAGES.some((l) => l.code === paramLang);
+    } catch {
+      return true;
+    }
+  });
+  const [language, setLanguage] = useState<Language>(() => {
+    try {
+      const paramLang = new URLSearchParams(window.location.search).get('lang');
+      if (paramLang && LANGUAGES.some((l) => l.code === paramLang)) {
+        return paramLang as Language;
+      }
+    } catch {
+      // ignore
+    }
+    return detectDeviceLanguage();
+  });
+
+  useEffect(() => {
+    if (!followDeviceLang) return;
+    const handleLanguageChange = () => {
+      setLanguage(detectDeviceLanguage());
+    };
+    window.addEventListener('languagechange', handleLanguageChange);
+    return () => window.removeEventListener('languagechange', handleLanguageChange);
+  }, [followDeviceLang]);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
   const t: AppTranslations = TRANSLATIONS[language];
+
+  // Sync live theme/language changes to an active TV cast connection
+  useEffect(() => {
+    const conn = presentationConnRef.current;
+    if (conn && isCasting) {
+      try {
+        conn.send(JSON.stringify({ type: 'sync', language, theme }));
+      } catch {
+        // ignore if connection closed
+      }
+    }
+  }, [language, theme, isCasting]);
+
+  // Listen for live sync messages when running as a Presentation API TV receiver
+  useEffect(() => {
+    const nav = navigator as NavigatorWithPresentation;
+    const receiver = nav.presentation?.receiver;
+    if (!receiver) return;
+
+    const attach = (conn: PresentationConnectionLike) => {
+      conn.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data) as { type?: string; language?: Language; theme?: 'dark' | 'light' };
+          if (msg.type === 'sync') {
+            if (msg.theme === 'dark' || msg.theme === 'light') {
+              setTheme(msg.theme);
+            }
+            if (msg.language && LANGUAGES.some((l) => l.code === msg.language)) {
+              setFollowDeviceLang(false);
+              setLanguage(msg.language);
+            }
+          }
+        } catch {
+          // ignore invalid messages
+        }
+      };
+    };
+
+    receiver.connectionList
+      .then((list) => {
+        list.connections.forEach(attach);
+        list.onconnectionavailable = (event) => attach(event.connection);
+      })
+      .catch(() => {});
+  }, []);
 
   // Initialize audio context on first user interaction to unlock audio
   useEffect(() => {
@@ -86,34 +221,85 @@ const App: React.FC = () => {
     return () => window.clearInterval(interval);
   }, []);
 
-  // Calculate statuses for all tracked zones based on now
-  const statuses = useMemo(() => {
-    return TIMEZONES.map(tz => {
-      const formatter = new Intl.DateTimeFormat(language === 'en' ? 'en-US' : language, {
-        timeZone: tz.zone,
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: false
-      });
-      
-      const localTimeStr = formatter.format(now);
-      const zoneStartUTC = TARGET_DATE_UTC - (tz.offset * 60 * 1000);
-      const timeTo2027 = zoneStartUTC - now.getTime();
-      const isIn2027 = timeTo2027 <= 0;
+  // Precompute exact NY 2027 arrival UTC and offset once per zone
+  const zoneSchedule = useMemo(() => {
+    return TIMEZONES.map((tz) => {
+      const { arrivalUTC, offset } = getZoneArrivalUTC(tz.zone, tz.offset);
+      return {
+        ...tz,
+        arrivalUTC,
+        offset,
+      };
+    }).sort((a, b) => b.offset - a.offset || a.country.localeCompare(b.country));
+  }, []);
+
+  // Cache localized display names and Intl.DateTimeFormat instances per language for smooth 1s ticking
+  const zoneDisplay = useMemo(() => {
+    const locale = language === 'en' ? 'en-US' : language;
+    let regionNames: Intl.DisplayNames | null = null;
+    try {
+      regionNames = new Intl.DisplayNames([locale], { type: 'region' });
+    } catch {
+      regionNames = null;
+    }
+
+    return zoneSchedule.map((tz) => {
+      let baseName = tz.country;
+      try {
+        baseName = regionNames?.of(tz.code) || tz.country;
+      } catch {
+        baseName = tz.country;
+      }
+      const displayName = tz.subRegionKey
+        ? `${baseName} (${t.subRegions[tz.subRegionKey]})`
+        : baseName;
+
+      let formatter: Intl.DateTimeFormat | null = null;
+      try {
+        formatter = new Intl.DateTimeFormat(locale, {
+          timeZone: tz.zone,
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false,
+        });
+      } catch {
+        formatter = null;
+      }
 
       return {
         ...tz,
+        displayName,
+        formatter,
+      };
+    });
+  }, [zoneSchedule, language, t]);
+
+  // Calculate statuses for all tracked zones based on now
+  const statuses = useMemo(() => {
+    const nowMs = now.getTime();
+    return zoneDisplay.map((tz) => {
+      const localTimeStr = tz.formatter ? tz.formatter.format(now) : now.toISOString();
+      const timeTo2027 = tz.arrivalUTC - nowMs;
+      const isIn2027 = timeTo2027 <= 0;
+
+      return {
+        zone: tz.zone,
+        country: tz.displayName,
+        rawCountry: tz.country,
+        code: tz.code,
+        continent: tz.continent,
+        cities: tz.cities,
         isIn2027,
         localTime: localTimeStr,
         timeTo2027,
-        offset: tz.offset
+        offset: tz.offset,
       } as TransitionStatus;
-    }).sort((a, b) => b.offset - a.offset);
-  }, [now, language]);
+    });
+  }, [now, zoneDisplay]);
 
   // Handle local timezone detection, precise countdown, and audio cues
   useEffect(() => {
@@ -128,41 +314,41 @@ const App: React.FC = () => {
       });
       const localTimeStr = formatter.format(now);
       const isIn2027 = now.getFullYear() >= TARGET_YEAR;
-      
+
       const startOf2027Local = new Date(TARGET_YEAR, 0, 1, 0, 0, 0);
       const timeTo2027 = startOf2027Local.getTime() - now.getTime();
       const userOffset = -new Date().getTimezoneOffset();
 
       // --- AUDIO CUES ---
       if (timeTo2027 > 0 && timeTo2027 <= 60000) {
-        // Use ceil so 9.5s remaining counts as "10"
         const currentSecond = Math.ceil(timeTo2027 / 1000);
-        
+
         if (currentSecond !== lastAudioSecondRef.current) {
-             if (currentSecond <= 10) {
-                 // Final 10 seconds: Countdown Beep
-                 playCountdownBeep();
-             } else {
-                 // Final Minute (60s to 11s): Subtle Tick
-                 playTick();
-             }
-             lastAudioSecondRef.current = currentSecond;
+          if (currentSecond <= 10) {
+            playCountdownBeep();
+          } else {
+            playTick();
+          }
+          lastAudioSecondRef.current = currentSecond;
         }
       }
 
       setLocalStatus({
         zone: userZone,
-        country: 'Local Horizon',
-        code: 'UN', 
+        country: t.localHorizon,
+        rawCountry: 'Local Horizon',
+        code: 'UN',
+        continent: '',
+        cities: [],
         isIn2027,
         localTime: localTimeStr,
         timeTo2027,
         offset: userOffset
       });
-    } catch (e) {
+    } catch {
       console.warn("Could not determine local timezone");
     }
-  }, [now, language]);
+  }, [now, language, t.localHorizon]);
 
   // Trigger fireworks and celebration sound
   useEffect(() => {
@@ -207,9 +393,13 @@ const App: React.FC = () => {
   }, [language]);
 
   const filteredStatuses = useMemo(() => {
-    return statuses.filter(s => 
-      s.country.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      s.zone.toLowerCase().includes(searchTerm.toLowerCase())
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return statuses;
+    return statuses.filter((s) =>
+      s.country.toLowerCase().includes(q) ||
+      s.rawCountry.toLowerCase().includes(q) ||
+      s.zone.toLowerCase().includes(q) ||
+      s.cities.some((c) => c.toLowerCase().includes(q))
     );
   }, [statuses, searchTerm]);
 
@@ -234,10 +424,108 @@ const App: React.FC = () => {
     setTheme(prev => prev === 'dark' ? 'light' : 'dark');
   };
 
+  const handleStartCast = useCallback(async () => {
+    const PresentationRequestAPI = (window as WindowWithPresentation).PresentationRequest;
+    if (!PresentationRequestAPI) {
+      setCastError(t.castNotSupportedNote);
+      return;
+    }
+
+    setCastError(null);
+    setIsCastConnecting(true);
+
+    try {
+      const castUrl = new URL(window.location.href);
+      castUrl.searchParams.set('tv', '1');
+      castUrl.searchParams.set('lang', language);
+      castUrl.searchParams.set('theme', theme);
+      const request = new PresentationRequestAPI([castUrl.toString()]);
+      const connection = await request.start();
+
+      presentationConnRef.current = connection;
+      setIsCasting(true);
+      setCastModalOpen(false);
+
+      const handleDisconnect = () => {
+        if (presentationConnRef.current === connection) {
+          presentationConnRef.current = null;
+        }
+        setIsCasting(false);
+      };
+
+      connection.onclose = handleDisconnect;
+      connection.onterminate = handleDisconnect;
+    } catch (err) {
+      const errName = (err as { name?: string })?.name;
+      // Ignore silent user cancel in the browser device picker
+      if (errName !== 'AbortError' && errName !== 'NotAllowedError') {
+        setCastError(t.castErrorMsg);
+      }
+    } finally {
+      setIsCastConnecting(false);
+    }
+  }, [language, theme, t.castErrorMsg, t.castNotSupportedNote]);
+
+  const handleStopCast = useCallback(() => {
+    const conn = presentationConnRef.current;
+    if (conn) {
+      try {
+        if (conn.terminate) conn.terminate();
+        else conn.close();
+      } catch {
+        // ignore close errors
+      }
+      presentationConnRef.current = null;
+    }
+    setIsCasting(false);
+    setCastModalOpen(false);
+  }, []);
+
+  const handleOpenFullscreenTv = useCallback(async () => {
+    setCastModalOpen(false);
+    setIsTvMode(true);
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch {
+      // ignore if fullscreen is blocked
+    }
+  }, []);
+
+  const handleExitTvMode = useCallback(async () => {
+    setIsTvMode(false);
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Show dedicated TV countdown ONLY when casting (?tv=1) or explicitly in TV Mode
+  if (isTvReceiver || isTvMode) {
+    return (
+      <TvMode
+        localStatus={localStatus}
+        statuses={statuses}
+        nextArrival={stats.next}
+        countdownParts={countdownParts}
+        formatParts={formatFullCountdownParts}
+        showFireworks={showFireworks}
+        isReceiverOnly={isTvReceiver}
+        onExit={handleExitTvMode}
+        t={t}
+        theme={theme}
+      />
+    );
+  }
+
   return (
     <div className={`min-h-screen selection:bg-blue-500/30 relative ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
       <Background theme={theme} />
-      {showFireworks && <Fireworks />}
+      {showFireworks && <Fireworks title={t.fireworksTitle} />}
       
       {/* GLASS HEADER */}
       <header className={`sticky top-0 z-40 backdrop-blur-xl border-b transition-all duration-500 ${isDark ? 'bg-black/10 border-white/10 shadow-[0_4px_30px_rgba(0,0,0,0.1)]' : 'bg-white/90 border-slate-200 shadow-sm'}`}>
@@ -268,7 +556,7 @@ const App: React.FC = () => {
             <button 
                 onClick={toggleTheme}
                 className={`p-2 rounded-lg transition-colors backdrop-blur-md ${isDark ? 'hover:bg-white/10 text-slate-400 hover:text-white' : 'bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-900 border border-slate-200 shadow-sm'}`}
-                aria-label="Toggle theme"
+                aria-label={t.toggleTheme}
             >
                 {isDark ? <Sun size={18} /> : <Moon size={18} />}
             </button>
@@ -278,10 +566,23 @@ const App: React.FC = () => {
                 <div className={`flex items-center gap-2 cursor-pointer p-2 rounded-lg transition-colors backdrop-blur-md border border-transparent ${isDark ? 'hover:bg-white/10' : 'bg-white hover:bg-slate-50 border-slate-200 shadow-sm'}`}>
                     <LangIcon size={18} className={isDark ? 'text-slate-400' : 'text-slate-500'} />
                     <select 
-                        value={language}
-                        onChange={(e) => setLanguage(e.target.value as Language)}
+                        aria-label={t.selectLanguage}
+                        value={followDeviceLang ? 'auto' : language}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          if (value === 'auto') {
+                            setFollowDeviceLang(true);
+                            setLanguage(detectDeviceLanguage());
+                          } else {
+                            setFollowDeviceLang(false);
+                            setLanguage(value as Language);
+                          }
+                        }}
                         className={`bg-transparent text-sm font-medium outline-none cursor-pointer appearance-none pr-4 ${isDark ? 'text-slate-200' : 'text-slate-900'}`}
                     >
+                        <option value="auto" className={isDark ? 'bg-slate-900 text-slate-200' : 'bg-white text-slate-900'}>
+                            {t.autoLanguageLabel} ({LANGUAGES.find(l => l.code === language)?.label})
+                        </option>
                         {LANGUAGES.map(lang => (
                             <option key={lang.code} value={lang.code} className={isDark ? 'bg-slate-900 text-slate-200' : 'bg-white text-slate-900'}>
                                 {lang.label}
@@ -290,6 +591,28 @@ const App: React.FC = () => {
                     </select>
                 </div>
             </div>
+
+            {/* Cast to TV Button */}
+            <button
+                onClick={() => {
+                  setCastError(null);
+                  setCastModalOpen(true);
+                }}
+                className={`relative p-2 rounded-lg transition-colors backdrop-blur-md ${
+                  isCasting
+                    ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
+                    : isDark
+                      ? 'hover:bg-white/10 text-slate-400 hover:text-white'
+                      : 'bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-900 border border-slate-200 shadow-sm'
+                }`}
+                aria-label={isCasting ? t.castActiveLabel : t.castToTv}
+                title={isCasting ? t.castActiveLabel : t.castToTv}
+            >
+                <Cast size={18} />
+                {isCasting && (
+                  <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse ring-2 ring-slate-950" />
+                )}
+            </button>
           </div>
         </div>
       </header>
@@ -413,7 +736,7 @@ const App: React.FC = () => {
                          {(() => {
                            const parts = formatFullCountdownParts(stats.next.timeTo2027);
                            const displayTime = parts.days !== "00" 
-                              ? `${parts.days}${t.dayShort} ${parts.hours}h ${parts.minutes}m` 
+                              ? `${parts.days}${t.dayShort} ${parts.hours}${t.hourShort} ${parts.minutes}${t.minuteShort}` 
                               : `${parts.hours}:${parts.minutes}:${parts.seconds}`;
                            
                            return (
@@ -539,7 +862,7 @@ const App: React.FC = () => {
                     status={s} 
                     onClick={handleCountryClick}
                     isSelected={selectedCountry === s.country}
-                    isNext={s.country === stats.next?.country}
+                    isNext={s.zone === stats.next?.zone}
                     variant={viewMode}
                     t={t}
                     theme={theme}
@@ -575,7 +898,7 @@ const App: React.FC = () => {
                     status={s} 
                     onClick={handleCountryClick}
                     isSelected={selectedCountry === s.country}
-                    isNext={s.country === stats.next?.country}
+                    isNext={s.zone === stats.next?.zone}
                     variant={viewMode}
                     t={t}
                     theme={theme}
@@ -605,6 +928,20 @@ const App: React.FC = () => {
           setInsightError(null);
           setSelectedCountry(null);
         }}
+        t={t}
+        theme={theme}
+      />
+
+      <CastModal
+        isOpen={castModalOpen}
+        onClose={() => setCastModalOpen(false)}
+        castSupported={castSupported}
+        isCasting={isCasting}
+        isConnecting={isCastConnecting}
+        castError={castError}
+        onStartCast={handleStartCast}
+        onStopCast={handleStopCast}
+        onOpenFullscreenTv={handleOpenFullscreenTv}
         t={t}
         theme={theme}
       />
