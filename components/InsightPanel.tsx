@@ -5,14 +5,15 @@ import { Sparkles, Languages, PartyPopper, Info, X } from 'lucide-react';
 
 interface InsightPanelProps {
   insight: CelebrationInsight | null;
+  error?: string | null;
   loading: boolean;
   onClose: () => void;
   t: AppTranslations;
   theme: 'dark' | 'light';
 }
 
-const InsightPanel: React.FC<InsightPanelProps> = ({ insight, loading, onClose, t, theme }) => {
-  if (!insight && !loading) return null;
+const InsightPanel: React.FC<InsightPanelProps> = ({ insight, error, loading, onClose, t, theme }) => {
+  if (!insight && !loading && !error) return null;
   const isDark = theme === 'dark';
 
   return (
@@ -81,6 +82,8 @@ const InsightPanel: React.FC<InsightPanelProps> = ({ insight, loading, onClose, 
               <span>{t.insightGenerated}</span>
             </div>
           </div>
+        ) : error ? (
+          <p className={`text-sm leading-relaxed ${isDark ? 'text-rose-300' : 'text-rose-600'}`}>{error}</p>
         ) : null}
       </div>
     </div>

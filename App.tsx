@@ -39,6 +39,7 @@ const App: React.FC = () => {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [selectedCountry, setSelectedCountry] = useState<string | null>(null);
   const [insight, setInsight] = useState<CelebrationInsight | null>(null);
+  const [insightError, setInsightError] = useState<string | null>(null);
   const [loadingInsight, setLoadingInsight] = useState(false);
   const [localStatus, setLocalStatus] = useState<TransitionStatus | null>(null);
   const [showFireworks, setShowFireworks] = useState(false);
@@ -196,10 +197,12 @@ const App: React.FC = () => {
 
   const handleCountryClick = useCallback(async (country: string) => {
     setSelectedCountry(country);
+    setInsightError(null);
     setLoadingInsight(true);
     const selectedLangLabel = LANGUAGES.find(l => l.code === language)?.label || 'English';
     const result = await getCelebrationInsight(country, selectedLangLabel);
-    setInsight(result);
+    setInsight(result.data);
+    setInsightError(result.error);
     setLoadingInsight(false);
   }, [language]);
 
@@ -595,9 +598,11 @@ const App: React.FC = () => {
 
       <InsightPanel 
         insight={insight} 
+        error={insightError}
         loading={loadingInsight} 
         onClose={() => {
           setInsight(null);
+          setInsightError(null);
           setSelectedCountry(null);
         }}
         t={t}

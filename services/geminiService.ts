@@ -1,36 +1,32 @@
+import type { CelebrationInsight } from '../types';
 
-import { GoogleGenAI, Type } from "@google/genai";
-import { CelebrationInsight } from "../types";
+export interface InsightResult {
+  data: CelebrationInsight | null;
+  error: string | null;
+}
 
-export const getCelebrationInsight = async (country: string, language: string = 'English'): Promise<CelebrationInsight | null> => {
+export const getCelebrationInsight = async (
+  country: string,
+  language: string = 'English'
+): Promise<InsightResult> => {
   try {
-    // Instantiate ai inside the function to ensure up-to-date API key access right before the call
-    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-    const response = await ai.models.generateContent({
-      model: "gemini-3-flash-preview",
-      contents: `Provide information about how ${country} celebrates New Year (the transition to 2027). Include a common greeting in their language, one unique tradition, and a fun fact. Respond in ${language}.`,
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            country: { type: Type.STRING },
-            tradition: { type: Type.STRING },
-            greeting: { type: Type.STRING },
-            funFact: { type: Type.STRING },
-          },
-          required: ["country", "tradition", "greeting", "funFact"]
-        },
-      },
+    const response = await fetch('/api/insight', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ country, language }),
     });
 
-    // Access .text property directly as per Gemini API guidelines
-    if (response.text) {
-      return JSON.parse(response.text.trim());
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      return {
+        data: null,
+        error: payload?.error || 'Unable to load celebration insight.',
+      };
     }
-    return null;
+
+    return { data: payload as CelebrationInsight, error: null };
   } catch (error) {
-    console.error("Error fetching insight from Gemini:", error);
-    return null;
+    console.error('Error fetching insight:', error);
+    return { data: null, error: 'Unable to reach the insight service.' };
   }
 };
