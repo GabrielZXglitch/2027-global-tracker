@@ -124,6 +124,9 @@ export interface AppTranslations {
   castConnecting: string;
   castActiveLabel: string;
   castMirrorBtn: string;
+  castScanning: string;
+  castDevicesFound: string;
+  castNoDevicesFound: string;
   castNotSupportedNote: string;
   castErrorMsg: string;
   castGuideChromecast: string;

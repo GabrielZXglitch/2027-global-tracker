@@ -58,7 +58,7 @@ const TimeCard: React.FC<TimeCardProps> = ({ status, onClick, isSelected, isNext
         animate={{ opacity: 1, y: 0 }}
         whileHover={{ scale: 1.02 }}
         onClick={() => onClick(status.country)}
-        className={`relative overflow-hidden cursor-pointer transition-all duration-300 p-3 rounded-lg border flex items-center justify-between gap-4 backdrop-blur-xl hover:shadow-lg ${
+        className={`relative overflow-hidden cursor-pointer transition-all duration-300 p-2.5 sm:p-3 rounded-lg border flex items-center justify-between gap-2 sm:gap-4 backdrop-blur-xl hover:shadow-lg ${
           status.isIn2027
             ? (isDark ? 'bg-emerald-950/30 border-emerald-500/30 hover:bg-emerald-900/40' : 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100')
             : (isNext
@@ -67,8 +67,8 @@ const TimeCard: React.FC<TimeCardProps> = ({ status, onClick, isSelected, isNext
               )
         } ${isSelected ? 'ring-2 ring-blue-500' : ''} group`}
       >
-        <div className="flex items-center gap-3 min-w-0">
-          <div className={`flex-shrink-0 w-8 h-6 rounded flex items-center justify-center border overflow-hidden shadow-sm ${isDark ? 'bg-slate-800 border-white/10' : 'bg-white border-slate-200'}`}>
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+          <div className={`flex-shrink-0 w-7 h-5 sm:w-8 sm:h-6 rounded flex items-center justify-center border overflow-hidden shadow-sm ${isDark ? 'bg-slate-800 border-white/10' : 'bg-white border-slate-200'}`}>
             <img
               src={`https://flagcdn.com/w80/${status.code.toLowerCase()}.png`}
               alt={`${status.country}`}
@@ -76,25 +76,25 @@ const TimeCard: React.FC<TimeCardProps> = ({ status, onClick, isSelected, isNext
               loading="lazy"
             />
           </div>
-          <div className="min-w-0 flex flex-col">
-            <div className="flex items-center gap-2">
-              <h3 className={`text-sm font-bold tracking-tight leading-tight truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
+          <div className="min-w-0 flex-1 flex flex-col">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <h3 className={`text-xs sm:text-sm font-bold tracking-tight leading-tight truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
                 {status.country}
-                {isNext && (
-                  <span className="ml-2 inline-flex items-center rounded-full bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-medium text-blue-500 ring-1 ring-inset ring-blue-500/20">
-                    {t.nextBadge}
-                  </span>
-                )}
               </h3>
+              {isNext && (
+                <span className="shrink-0 inline-flex items-center rounded-full bg-blue-500/10 px-1.5 py-0.5 text-[9px] sm:text-[10px] font-medium text-blue-500 ring-1 ring-inset ring-blue-500/20">
+                  {t.nextBadge}
+                </span>
+              )}
               {status.isIn2027 ? (
-                <CheckCircle2 className="text-emerald-500 w-4 h-4 animate-pulse md:hidden" />
+                <CheckCircle2 className="shrink-0 text-emerald-500 w-3.5 h-3.5 sm:w-4 sm:h-4 animate-pulse md:hidden" />
               ) : (
-                <Timer className={`w-4 h-4 md:hidden ${isNext ? 'text-blue-400' : 'text-blue-500'}`} />
+                <Timer className={`shrink-0 w-3.5 h-3.5 sm:w-4 sm:h-4 md:hidden ${isNext ? 'text-blue-400' : 'text-blue-500'}`} />
               )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
               <p className={`text-[10px] font-mono truncate opacity-70 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{status.zone}</p>
-              <div className="flex md:hidden items-center gap-1">
+              <div className="flex md:hidden items-center gap-1 shrink-0">
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
@@ -116,7 +116,7 @@ const TimeCard: React.FC<TimeCardProps> = ({ status, onClick, isSelected, isNext
             </div>
           </div>
 
-          <div className="hidden md:flex items-center gap-1">
+          <div className="hidden md:flex items-center gap-1 shrink-0">
             <button
               onClick={handleCalendarClick}
               className={buttonClass}
@@ -137,7 +137,7 @@ const TimeCard: React.FC<TimeCardProps> = ({ status, onClick, isSelected, isNext
           </div>
         </div>
 
-        <div className="flex items-center gap-6 flex-shrink-0">
+        <div className="flex items-center gap-2 sm:gap-6 flex-shrink-0">
           <div className={`hidden sm:flex flex-col items-end justify-center ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
             <div className="flex items-center gap-2">
               <Clock size={14} />
@@ -146,18 +146,18 @@ const TimeCard: React.FC<TimeCardProps> = ({ status, onClick, isSelected, isNext
             <span className="text-[10px] opacity-70">{datePart}</span>
           </div>
 
-          <div className="text-right min-w-[80px]">
-            <div className="flex items-center justify-end gap-2 mb-0.5">
-              <span className={`text-[10px] font-bold uppercase tracking-wider ${status.isIn2027 ? 'text-emerald-500' : 'text-slate-500'}`}>
+          <div className="text-right min-w-[68px] sm:min-w-[80px] shrink-0">
+            <div className="flex items-center justify-end gap-1.5 sm:gap-2 mb-0.5">
+              <span className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider truncate ${status.isIn2027 ? 'text-emerald-500' : 'text-slate-500'}`}>
                 {status.isIn2027 ? t.cardLive : t.cardToGo}
               </span>
               {status.isIn2027 ? (
-                <CheckCircle2 className="text-emerald-500 w-3 h-3 hidden md:block" />
+                <CheckCircle2 className="text-emerald-500 w-3 h-3 hidden md:block shrink-0" />
               ) : (
-                <Timer className={`w-3 h-3 hidden md:block ${isNext ? 'text-blue-400' : 'text-blue-500'}`} />
+                <Timer className={`w-3 h-3 hidden md:block shrink-0 ${isNext ? 'text-blue-400' : 'text-blue-500'}`} />
               )}
             </div>
-            <p key={remainingText} className={`text-sm font-mono font-bold tracking-tight tabular-nums animate-slide-up ${status.isIn2027 ? 'text-emerald-500' : (isNext ? 'text-blue-400' : 'text-blue-500')}`}>
+            <p key={remainingText} className={`text-xs sm:text-sm font-mono font-bold tracking-tight tabular-nums animate-slide-up whitespace-nowrap ${status.isIn2027 ? 'text-emerald-500' : (isNext ? 'text-blue-400' : 'text-blue-500')}`}>
               {remainingText}
             </p>
           </div>
@@ -173,7 +173,7 @@ const TimeCard: React.FC<TimeCardProps> = ({ status, onClick, isSelected, isNext
       animate={{ opacity: 1, scale: 1 }}
       whileHover={{ scale: 1.02 }}
       onClick={() => onClick(status.country)}
-      className={`relative overflow-hidden cursor-pointer transition-all duration-300 p-4 rounded-xl border backdrop-blur-xl hover:shadow-xl ${
+      className={`relative overflow-hidden cursor-pointer transition-all duration-300 p-3 sm:p-4 rounded-xl border backdrop-blur-xl hover:shadow-xl ${
         status.isIn2027
           ? (isDark ? 'bg-emerald-950/30 border-emerald-500/40 hover:bg-emerald-900/40 shadow-[0_4px_20px_rgba(16,185,129,0.1)]' : 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100 shadow-sm')
           : (isNext
@@ -184,8 +184,8 @@ const TimeCard: React.FC<TimeCardProps> = ({ status, onClick, isSelected, isNext
     >
       <div className="absolute inset-0 bg-gradient-to-br from-white/20 via-transparent to-transparent pointer-events-none rounded-xl"></div>
 
-      <div className="flex justify-between items-start mb-3 relative z-10">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="flex justify-between items-start gap-2 mb-3 relative z-10">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           <div className={`flex-shrink-0 w-8 h-6 rounded flex items-center justify-center border overflow-hidden shadow-sm ${isDark ? 'bg-slate-800 border-white/10' : 'bg-white border-slate-200'}`}>
             <img
               src={`https://flagcdn.com/w80/${status.code.toLowerCase()}.png`}
@@ -195,15 +195,15 @@ const TimeCard: React.FC<TimeCardProps> = ({ status, onClick, isSelected, isNext
             />
           </div>
 
-          <div className="min-w-0">
-            <h3 className={`text-sm font-bold tracking-tight leading-tight truncate pr-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
+          <div className="min-w-0 flex-1">
+            <h3 className={`text-sm font-bold tracking-tight leading-tight truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
               {status.country}
             </h3>
             <p className={`text-[10px] font-mono truncate opacity-70 group-hover:opacity-100 transition-opacity ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{status.zone}</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
           <button
             onClick={handleCalendarClick}
             className={buttonClass}
@@ -223,9 +223,9 @@ const TimeCard: React.FC<TimeCardProps> = ({ status, onClick, isSelected, isNext
           </button>
 
           {status.isIn2027 ? (
-            <CheckCircle2 className="text-emerald-500 w-5 h-5 flex-shrink-0 animate-pulse ml-1" />
+            <CheckCircle2 className="text-emerald-500 w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0 animate-pulse ml-0.5 sm:ml-1" />
           ) : (
-            <Timer className={`w-5 h-5 flex-shrink-0 ml-1 ${isNext ? 'text-blue-400 animate-pulse' : 'text-blue-500'}`} />
+            <Timer className={`w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0 ml-0.5 sm:ml-1 ${isNext ? 'text-blue-400 animate-pulse' : 'text-blue-500'}`} />
           )}
         </div>
       </div>
@@ -237,24 +237,24 @@ const TimeCard: React.FC<TimeCardProps> = ({ status, onClick, isSelected, isNext
       )}
 
       <div className={`grid grid-cols-2 gap-2 pt-3 border-t relative z-10 ${isDark ? 'border-white/5' : 'border-slate-200'}`}>
-        <div className="flex flex-col justify-center">
-          <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-0.5">{t.cardLocalTime}</p>
-          <div className={`flex flex-col ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-            <div className="flex items-center gap-1.5">
-              <Clock size={12} className="text-slate-500" />
-              <span key={timePart} className="text-xs font-mono font-medium tracking-tight animate-tick tabular-nums">{timePart}</span>
+        <div className="flex flex-col justify-center min-w-0">
+          <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-0.5 truncate">{t.cardLocalTime}</p>
+          <div className={`flex flex-col min-w-0 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Clock size={12} className="text-slate-500 shrink-0" />
+              <span key={timePart} className="text-xs font-mono font-medium tracking-tight animate-tick tabular-nums truncate">{timePart}</span>
             </div>
-            <span className={`text-[10px] font-medium pl-4.5 mt-0.5 opacity-75 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+            <span className={`text-[10px] font-medium pl-[18px] mt-0.5 opacity-75 truncate ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
               {datePart}
             </span>
           </div>
         </div>
 
-        <div className="flex flex-col justify-center text-right">
-          <p className={`text-[10px] uppercase tracking-wider font-bold mb-0.5 ${status.isIn2027 ? 'text-emerald-500' : 'text-slate-500'}`}>
+        <div className="flex flex-col justify-center text-right min-w-0">
+          <p className={`text-[10px] uppercase tracking-wider font-bold mb-0.5 truncate ${status.isIn2027 ? 'text-emerald-500' : 'text-slate-500'}`}>
             {status.isIn2027 ? t.cardStatus : t.cardCountdown}
           </p>
-          <p key={remainingText} className={`text-sm font-mono font-bold tracking-tight tabular-nums animate-slide-up ${status.isIn2027 ? 'text-emerald-500' : (isNext ? 'text-blue-400' : 'text-blue-500')}`}>
+          <p key={remainingText} className={`text-xs sm:text-sm font-mono font-bold tracking-tight tabular-nums animate-slide-up truncate ${status.isIn2027 ? 'text-emerald-500' : (isNext ? 'text-blue-400' : 'text-blue-500')}`}>
             {remainingText}
           </p>
         </div>

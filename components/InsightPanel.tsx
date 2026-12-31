@@ -17,11 +17,12 @@ const InsightPanel: React.FC<InsightPanelProps> = ({ insight, error, loading, on
   const isDark = theme === 'dark';
 
   return (
-    <div className="fixed bottom-4 left-4 right-4 md:left-auto md:top-24 md:right-8 md:w-96 z-50 animate-in fade-in slide-in-from-right duration-500">
-      <div className={`backdrop-blur-xl border rounded-3xl p-6 shadow-2xl overflow-hidden relative ${isDark ? 'bg-slate-900/90 border-white/10' : 'bg-white/90 border-slate-200'}`}>
+    <div className="fixed bottom-3 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-4 md:left-auto md:top-24 md:right-8 md:w-96 z-50 animate-in fade-in slide-in-from-right duration-500">
+      <div className={`backdrop-blur-xl border rounded-2xl sm:rounded-3xl p-4 sm:p-6 max-h-[75vh] overflow-y-auto shadow-2xl relative ${isDark ? 'bg-slate-900/95 border-white/10' : 'bg-white/95 border-slate-200'}`}>
         <button 
           onClick={onClose}
-          className={`absolute top-4 right-4 p-1 rounded-full text-slate-400 ${isDark ? 'hover:bg-white/10' : 'hover:bg-slate-100'}`}
+          className={`absolute top-3 right-3 sm:top-4 sm:right-4 p-1.5 rounded-full text-slate-400 ${isDark ? 'hover:bg-white/10' : 'hover:bg-slate-100'}`}
+          aria-label="Close"
         >
           <X size={18} />
         </button>

@@ -16,7 +16,7 @@ import Fireworks from './components/Fireworks';
 import Background from './components/Background';
 import Timeline from './components/Timeline';
 import TvMode from './components/TvMode';
-import CastModal from './components/CastModal';
+import CastModal, { CastAvailability } from './components/CastModal';
 import { getCelebrationInsight } from './services/geminiService';
 import { 
   initAudio, 
@@ -37,8 +37,14 @@ interface PresentationConnectionLike {
   onterminate?: (() => void) | null;
 }
 
+interface PresentationAvailabilityLike {
+  value: boolean;
+  onchange: (() => void) | null;
+}
+
 interface PresentationRequestLike {
   start: () => Promise<PresentationConnectionLike>;
+  getAvailability?: () => Promise<PresentationAvailabilityLike>;
 }
 
 type PresentationRequestCtor = new (urls: string | string[]) => PresentationRequestLike;
@@ -106,6 +112,9 @@ const App: React.FC = () => {
   const castSupported = useMemo(() => {
     return typeof window !== 'undefined' && typeof (window as WindowWithPresentation).PresentationRequest === 'function';
   }, []);
+  const [castAvailability, setCastAvailability] = useState<CastAvailability>(
+    castSupported ? 'checking' : 'unsupported'
+  );
 
   // Theme State (respect optional ?theme= param for TV receiver)
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
@@ -199,6 +208,62 @@ const App: React.FC = () => {
       })
       .catch(() => {});
   }, []);
+
+  // Probe real Wi-Fi TV availability via Presentation API when CastModal opens
+  useEffect(() => {
+    if (!castModalOpen) return;
+    if (!castSupported) {
+      setCastAvailability('unsupported');
+      return;
+    }
+
+    const PresentationRequestAPI = (window as WindowWithPresentation).PresentationRequest;
+    if (!PresentationRequestAPI) {
+      setCastAvailability('unsupported');
+      return;
+    }
+
+    let cancelled = false;
+    let availabilityRef: PresentationAvailabilityLike | null = null;
+
+    setCastAvailability('checking');
+    try {
+      const castUrl = new URL(window.location.href);
+      castUrl.searchParams.set('tv', '1');
+      castUrl.searchParams.set('lang', language);
+      castUrl.searchParams.set('theme', theme);
+      const request = new PresentationRequestAPI([castUrl.toString()]);
+
+      if (typeof request.getAvailability === 'function') {
+        request
+          .getAvailability()
+          .then((availability) => {
+            if (cancelled) return;
+            availabilityRef = availability;
+            setCastAvailability(availability.value ? 'available' : 'unavailable');
+            availability.onchange = () => {
+              if (!cancelled) {
+                setCastAvailability(availability.value ? 'available' : 'unavailable');
+              }
+            };
+          })
+          .catch(() => {
+            if (!cancelled) setCastAvailability('unavailable');
+          });
+      } else {
+        setCastAvailability('unavailable');
+      }
+    } catch {
+      setCastAvailability('unavailable');
+    }
+
+    return () => {
+      cancelled = true;
+      if (availabilityRef) {
+        availabilityRef.onchange = null;
+      }
+    };
+  }, [castModalOpen, castSupported, language, theme]);
 
   // Initialize audio context on first user interaction to unlock audio
   useEffect(() => {
@@ -523,31 +588,31 @@ const App: React.FC = () => {
   }
 
   return (
-    <div className={`min-h-screen selection:bg-blue-500/30 relative ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
+    <div className={`min-h-screen overflow-x-clip selection:bg-blue-500/30 relative ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
       <Background theme={theme} />
       {showFireworks && <Fireworks title={t.fireworksTitle} />}
       
       {/* GLASS HEADER */}
       <header className={`sticky top-0 z-40 backdrop-blur-xl border-b transition-all duration-500 ${isDark ? 'bg-black/10 border-white/10 shadow-[0_4px_30px_rgba(0,0,0,0.1)]' : 'bg-white/90 border-slate-200 shadow-sm'}`}>
-        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shadow-lg ring-1 transition-all bg-gradient-to-br from-blue-600 to-indigo-700 shadow-blue-900/20 ring-white/10 backdrop-blur-md`}>
-              <Globe className="text-white" size={24} />
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl flex items-center justify-center shadow-lg ring-1 transition-all bg-gradient-to-br from-blue-600 to-indigo-700 shadow-blue-900/20 ring-white/10 backdrop-blur-md">
+              <Globe className="text-white w-5 h-5 sm:w-6 sm:h-6" />
             </div>
-            <div>
-              <h1 className={`text-xl font-black tracking-tight bg-clip-text text-transparent ${isDark ? 'bg-gradient-to-r from-white to-slate-400' : 'bg-gradient-to-r from-slate-900 to-slate-600'}`}>
+            <div className="min-w-0">
+              <h1 className={`text-base sm:text-xl font-black tracking-tight truncate bg-clip-text text-transparent ${isDark ? 'bg-gradient-to-r from-white to-slate-400' : 'bg-gradient-to-r from-slate-900 to-slate-600'}`}>
                 {t.appTitle}
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 md:gap-6">
-            <div className={`hidden md:flex items-center gap-6 text-sm font-medium ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+          <div className="flex items-center gap-1.5 sm:gap-3 md:gap-4 shrink-0">
+            <div className={`hidden lg:flex items-center gap-5 text-sm font-medium ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                 <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full border backdrop-blur-lg transition-colors ${isDark ? 'bg-white/5 border-white/5' : 'bg-white border-slate-200 shadow-sm'}`}>
                   <div className="w-2 h-2 rounded-full animate-pulse bg-emerald-500"></div>
                   <span>{t.liveUpdates}</span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 whitespace-nowrap">
                  <span className={isDark ? 'text-white' : 'text-slate-900'}>{stats.in2027}</span> {t.countriesIn2027}
                 </div>
             </div>
@@ -555,41 +620,49 @@ const App: React.FC = () => {
             {/* Theme Toggle */}
             <button 
                 onClick={toggleTheme}
-                className={`p-2 rounded-lg transition-colors backdrop-blur-md ${isDark ? 'hover:bg-white/10 text-slate-400 hover:text-white' : 'bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-900 border border-slate-200 shadow-sm'}`}
+                className={`p-2 rounded-lg transition-colors backdrop-blur-md shrink-0 ${isDark ? 'hover:bg-white/10 text-slate-400 hover:text-white' : 'bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-900 border border-slate-200 shadow-sm'}`}
                 aria-label={t.toggleTheme}
             >
                 {isDark ? <Sun size={18} /> : <Moon size={18} />}
             </button>
 
-            {/* Language Selector */}
-            <div className="relative group">
-                <div className={`flex items-center gap-2 cursor-pointer p-2 rounded-lg transition-colors backdrop-blur-md border border-transparent ${isDark ? 'hover:bg-white/10' : 'bg-white hover:bg-slate-50 border-slate-200 shadow-sm'}`}>
-                    <LangIcon size={18} className={isDark ? 'text-slate-400' : 'text-slate-500'} />
-                    <select 
-                        aria-label={t.selectLanguage}
-                        value={followDeviceLang ? 'auto' : language}
-                        onChange={(e) => {
-                          const value = e.target.value;
-                          if (value === 'auto') {
-                            setFollowDeviceLang(true);
-                            setLanguage(detectDeviceLanguage());
-                          } else {
-                            setFollowDeviceLang(false);
-                            setLanguage(value as Language);
-                          }
-                        }}
-                        className={`bg-transparent text-sm font-medium outline-none cursor-pointer appearance-none pr-4 ${isDark ? 'text-slate-200' : 'text-slate-900'}`}
-                    >
-                        <option value="auto" className={isDark ? 'bg-slate-900 text-slate-200' : 'bg-white text-slate-900'}>
-                            {t.autoLanguageLabel} ({LANGUAGES.find(l => l.code === language)?.label})
-                        </option>
-                        {LANGUAGES.map(lang => (
-                            <option key={lang.code} value={lang.code} className={isDark ? 'bg-slate-900 text-slate-200' : 'bg-white text-slate-900'}>
-                                {lang.label}
-                            </option>
-                        ))}
-                    </select>
+            {/* Compact Language Selector (transparent native select prevents mobile overflow) */}
+            <div className="relative group shrink-0">
+                <div className={`flex items-center gap-1.5 cursor-pointer px-2 py-2 sm:px-2.5 rounded-lg transition-colors backdrop-blur-md border border-transparent ${isDark ? 'hover:bg-white/10 text-slate-200' : 'bg-white hover:bg-slate-50 border-slate-200 shadow-sm text-slate-900'}`}>
+                    <LangIcon size={17} className={isDark ? 'text-slate-400 shrink-0' : 'text-slate-500 shrink-0'} />
+                    <span className="text-xs font-bold uppercase sm:hidden">
+                      {language}
+                    </span>
+                    <span className="hidden sm:inline text-sm font-medium whitespace-nowrap">
+                      {followDeviceLang
+                        ? `${t.autoLanguageLabel} (${LANGUAGES.find(l => l.code === language)?.label})`
+                        : LANGUAGES.find(l => l.code === language)?.label}
+                    </span>
                 </div>
+                <select 
+                    aria-label={t.selectLanguage}
+                    value={followDeviceLang ? 'auto' : language}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      if (value === 'auto') {
+                        setFollowDeviceLang(true);
+                        setLanguage(detectDeviceLanguage());
+                      } else {
+                        setFollowDeviceLang(false);
+                        setLanguage(value as Language);
+                      }
+                    }}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                >
+                    <option value="auto" className={isDark ? 'bg-slate-900 text-slate-200' : 'bg-white text-slate-900'}>
+                        {t.autoLanguageLabel} ({LANGUAGES.find(l => l.code === language)?.label})
+                    </option>
+                    {LANGUAGES.map(lang => (
+                        <option key={lang.code} value={lang.code} className={isDark ? 'bg-slate-900 text-slate-200' : 'bg-white text-slate-900'}>
+                            {lang.label}
+                        </option>
+                    ))}
+                </select>
             </div>
 
             {/* Cast to TV Button */}
@@ -598,7 +671,7 @@ const App: React.FC = () => {
                   setCastError(null);
                   setCastModalOpen(true);
                 }}
-                className={`relative p-2 rounded-lg transition-colors backdrop-blur-md ${
+                className={`relative p-2 rounded-lg transition-colors backdrop-blur-md shrink-0 ${
                   isCasting
                     ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
                     : isDark
@@ -617,85 +690,86 @@ const App: React.FC = () => {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 py-8 relative z-10">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+      <main className="max-w-7xl mx-auto px-3 sm:px-4 py-5 sm:py-8 relative z-10">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 mb-6 sm:mb-8">
           {/* LIQUID GLASS HERO CARD */}
           <motion.div 
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className={`lg:col-span-2 relative overflow-hidden backdrop-blur-xl rounded-3xl p-8 border shadow-2xl group transition-all duration-500 ${isDark ? 'bg-slate-900/30 border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.3)]' : 'bg-white border-slate-200 shadow-[0_8px_30px_rgba(0,0,0,0.05)]'}`}>
+            className={`lg:col-span-2 relative overflow-hidden backdrop-blur-xl rounded-3xl p-4 sm:p-6 md:p-8 border shadow-2xl group transition-all duration-500 ${isDark ? 'bg-slate-900/30 border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.3)]' : 'bg-white border-slate-200 shadow-[0_8px_30px_rgba(0,0,0,0.05)]'}`}>
             {/* Glossy sheen */}
             <div className="absolute inset-0 bg-gradient-to-br from-white/30 via-transparent to-transparent pointer-events-none"></div>
 
             <div className="relative z-10">
-              <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-blue-500/10 text-blue-500 rounded-full border border-blue-500/20 text-xs font-bold uppercase tracking-widest mb-4 backdrop-blur-md">
-                <Sparkles size={14} />
-                {t.globalTransition}
+              <div className="inline-flex items-center gap-2 px-3 py-1 sm:px-4 sm:py-1.5 bg-blue-500/10 text-blue-500 rounded-full border border-blue-500/20 text-[10px] sm:text-xs font-bold uppercase tracking-wider sm:tracking-widest mb-3 sm:mb-4 backdrop-blur-md max-w-full">
+                <Sparkles size={14} className="shrink-0" />
+                <span className="truncate">{t.globalTransition}</span>
               </div>
-              <h2 className={`text-4xl md:text-5xl lg:text-6xl font-black mb-2 tracking-tight drop-shadow-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>{t.heroTitle}</h2>
-              <p className={`max-w-lg mb-8 ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>{t.heroSubtitle}</p>
+              <h2 className={`text-2xl sm:text-4xl md:text-5xl lg:text-6xl font-black mb-2 tracking-tight leading-tight drop-shadow-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>{t.heroTitle}</h2>
+              <p className={`max-w-lg text-sm sm:text-base mb-5 sm:mb-8 ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>{t.heroSubtitle}</p>
               
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                 {localStatus && (
-                  <div className={`backdrop-blur-2xl p-6 rounded-2xl border transition-all duration-500 shadow-lg ${
+                  <div className={`min-w-0 backdrop-blur-2xl p-3 sm:p-5 md:p-6 rounded-2xl border transition-all duration-500 shadow-lg ${
                     localStatus.isIn2027 
                       ? (isDark ? 'bg-emerald-950/30 border-emerald-500/30' : 'bg-emerald-50/20 border-emerald-100 shadow-emerald-500/10') 
                       : (isDark ? 'bg-black/20 border-white/10 hover:border-white/20' : 'bg-white border-slate-200 shadow-sm')
                   }`}>
-                    <p className={`text-xs uppercase tracking-widest font-bold mb-4 flex items-center gap-2 ${
+                    <p className={`text-[11px] sm:text-xs uppercase tracking-widest font-bold mb-3 sm:mb-4 flex items-center gap-2 ${
                       localStatus.isIn2027 ? 'text-emerald-500' : (isDark ? 'text-slate-400' : 'text-slate-500')
                     }`}>
-                      <MapPin size={14} className={localStatus.isIn2027 ? "text-emerald-500" : "text-blue-500"} /> {t.localTime}
+                      <MapPin size={14} className={`shrink-0 ${localStatus.isIn2027 ? "text-emerald-500" : "text-blue-500"}`} />
+                      <span className="truncate">{t.localTime}</span>
                     </p>
                     
                     {/* ANIMATED COUNTDOWN DISPLAY */}
                     <div className="flex flex-col">
                         {localStatus.isIn2027 ? (
-                           <span className="text-4xl md:text-6xl font-mono font-black tracking-tighter bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 to-emerald-600 animate-pop py-4">
+                           <span className="text-3xl sm:text-4xl md:text-6xl font-mono font-black tracking-tighter bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 to-emerald-600 animate-pop py-3 sm:py-4 break-words">
                              {t.happyNewYear}
                            </span>
                         ) : (
-                           // New Countdown Layout
-                           <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 sm:gap-4 py-2">
+                           // Proportional Countdown Grid
+                           <div className="grid grid-cols-2 min-[360px]:grid-cols-4 gap-1.5 sm:gap-3 md:gap-4 py-1 sm:py-2">
                                {/* Days */}
-                               <div className={`flex flex-col items-center p-3 sm:p-4 rounded-xl border backdrop-blur-xl min-w-[80px] sm:min-w-[100px] shadow-lg ${isDark ? 'bg-slate-900/40 border-white/10' : 'bg-slate-50 border-slate-200 shadow-sm'}`}>
-                                   <span key={countdownParts.days} className={`text-5xl sm:text-6xl md:text-7xl font-mono font-black tracking-tighter animate-slide-up block ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                               <div className={`min-w-0 flex flex-col items-center p-2 sm:p-3 md:p-4 rounded-xl border backdrop-blur-xl shadow-lg ${isDark ? 'bg-slate-900/40 border-white/10' : 'bg-slate-50 border-slate-200 shadow-sm'}`}>
+                                   <span key={countdownParts.days} className={`text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-mono font-black tracking-tighter leading-none tabular-nums animate-slide-up block ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                        {countdownParts.days}
                                    </span>
-                                   <span className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-1">{t.days}</span>
+                                   <span className="text-[9px] sm:text-[10px] text-slate-500 font-bold uppercase tracking-normal sm:tracking-widest mt-1 truncate max-w-full">{t.days}</span>
                                </div>
 
                                {/* Hours */}
-                               <div className={`flex flex-col items-center p-3 sm:p-4 rounded-xl border backdrop-blur-xl min-w-[80px] sm:min-w-[100px] shadow-lg ${isDark ? 'bg-slate-900/40 border-white/10' : 'bg-slate-50 border-slate-200 shadow-sm'}`}>
-                                   <span key={countdownParts.hours} className={`text-5xl sm:text-6xl md:text-7xl font-mono font-black tracking-tighter animate-slide-up block ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                               <div className={`min-w-0 flex flex-col items-center p-2 sm:p-3 md:p-4 rounded-xl border backdrop-blur-xl shadow-lg ${isDark ? 'bg-slate-900/40 border-white/10' : 'bg-slate-50 border-slate-200 shadow-sm'}`}>
+                                   <span key={countdownParts.hours} className={`text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-mono font-black tracking-tighter leading-none tabular-nums animate-slide-up block ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                        {countdownParts.hours}
                                    </span>
-                                   <span className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-1">{t.hrs}</span>
+                                   <span className="text-[9px] sm:text-[10px] text-slate-500 font-bold uppercase tracking-normal sm:tracking-widest mt-1 truncate max-w-full">{t.hrs}</span>
                                </div>
 
                                {/* Minutes */}
-                               <div className={`flex flex-col items-center p-3 sm:p-4 rounded-xl border backdrop-blur-xl min-w-[80px] sm:min-w-[100px] shadow-lg ${isDark ? 'bg-slate-900/40 border-white/10' : 'bg-slate-50 border-slate-200 shadow-sm'}`}>
-                                   <span key={countdownParts.minutes} className={`text-5xl sm:text-6xl md:text-7xl font-mono font-black tracking-tighter animate-slide-up block ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                               <div className={`min-w-0 flex flex-col items-center p-2 sm:p-3 md:p-4 rounded-xl border backdrop-blur-xl shadow-lg ${isDark ? 'bg-slate-900/40 border-white/10' : 'bg-slate-50 border-slate-200 shadow-sm'}`}>
+                                   <span key={countdownParts.minutes} className={`text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-mono font-black tracking-tighter leading-none tabular-nums animate-slide-up block ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                        {countdownParts.minutes}
                                    </span>
-                                   <span className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-1">{t.min}</span>
+                                   <span className="text-[9px] sm:text-[10px] text-slate-500 font-bold uppercase tracking-normal sm:tracking-widest mt-1 truncate max-w-full">{t.min}</span>
                                </div>
 
                                {/* Seconds */}
-                               <div className={`flex flex-col items-center p-3 sm:p-4 rounded-xl border backdrop-blur-xl min-w-[80px] sm:min-w-[100px] shadow-lg relative overflow-hidden ${isDark ? 'bg-gradient-to-b from-slate-900/40 to-amber-900/20 border-amber-500/20 shadow-amber-900/10' : 'bg-white border-amber-200 shadow-amber-100/50'}`}>
+                               <div className={`min-w-0 flex flex-col items-center p-2 sm:p-3 md:p-4 rounded-xl border backdrop-blur-xl shadow-lg relative overflow-hidden ${isDark ? 'bg-gradient-to-b from-slate-900/40 to-amber-900/20 border-amber-500/20 shadow-amber-900/10' : 'bg-white border-amber-200 shadow-amber-100/50'}`}>
                                    <div className="absolute inset-0 bg-amber-500/5"></div>
-                                   <span key={countdownParts.seconds} className="text-5xl sm:text-6xl md:text-7xl font-mono font-black text-gradient-gold tracking-tighter animate-slide-up block relative z-10">
+                                   <span key={countdownParts.seconds} className="text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-mono font-black text-gradient-gold tracking-tighter leading-none tabular-nums animate-slide-up block relative z-10">
                                        {countdownParts.seconds}
                                    </span>
-                                   <span className="text-[10px] text-amber-500/80 font-bold uppercase tracking-widest mt-1 relative z-10">{t.sec}</span>
+                                   <span className="text-[9px] sm:text-[10px] text-amber-500/80 font-bold uppercase tracking-normal sm:tracking-widest mt-1 truncate max-w-full relative z-10">{t.sec}</span>
                                </div>
                            </div>
                         )}
                     </div>
 
                     {!localStatus.isIn2027 && (
-                      <div className={`mt-4 pt-4 border-t flex items-center gap-2 ${isDark ? 'border-white/5' : 'border-slate-200'}`}>
-                        <Clock size={14} className="text-slate-500" />
+                      <div className={`mt-3 sm:mt-4 pt-3 sm:pt-4 border-t flex items-center gap-2 ${isDark ? 'border-white/5' : 'border-slate-200'}`}>
+                        <Clock size={14} className="text-slate-500 shrink-0" />
                         <span key={localStatus.localTime} className={`text-xs font-mono animate-slide-up ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>{localStatus.localTime}</span>
                       </div>
                     )}
@@ -703,22 +777,23 @@ const App: React.FC = () => {
                 )}
 
                 {stats.next && (
-                  <div className={`backdrop-blur-2xl p-6 rounded-2xl border shadow-xl transition-all relative overflow-hidden group/next cursor-pointer ${isDark ? 'bg-blue-600/10 border-blue-500/10 hover:bg-blue-600/20' : 'bg-white border-blue-100 hover:border-blue-300 shadow-sm'}`} onClick={() => handleCountryClick(stats.next!.country)}>
+                  <div className={`min-w-0 backdrop-blur-2xl p-4 sm:p-6 rounded-2xl border shadow-xl transition-all relative overflow-hidden group/next cursor-pointer ${isDark ? 'bg-blue-600/10 border-blue-500/10 hover:bg-blue-600/20' : 'bg-white border-blue-100 hover:border-blue-300 shadow-sm'}`} onClick={() => handleCountryClick(stats.next!.country)}>
                     {/* Decorative glow */}
                     <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/10 blur-[50px] rounded-full pointer-events-none group-hover/next:bg-blue-500/20 transition-colors"></div>
 
                     <div className="relative z-10">
-                      <div className="flex justify-between items-start mb-4">
-                        <p className="text-xs text-blue-500 uppercase tracking-widest font-bold flex items-center gap-2">
-                          <Timer size={14} /> {t.nextArrival}
+                      <div className="flex justify-between items-start gap-2 mb-3 sm:mb-4">
+                        <p className="text-[11px] sm:text-xs text-blue-500 uppercase tracking-widest font-bold flex items-center gap-2 min-w-0">
+                          <Timer size={14} className="shrink-0" />
+                          <span className="truncate">{t.nextArrival}</span>
                         </p>
-                        <div className={`p-1 rounded-full transition-colors backdrop-blur-md ${isDark ? 'bg-white/5 hover:bg-white/10' : 'bg-slate-50 hover:bg-slate-100 border border-slate-200'}`}>
+                        <div className={`p-1 rounded-full shrink-0 transition-colors backdrop-blur-md ${isDark ? 'bg-white/5 hover:bg-white/10' : 'bg-slate-50 hover:bg-slate-100 border border-slate-200'}`}>
                            <ChevronRight size={14} className="text-blue-400" />
                         </div>
                       </div>
                       
-                      <div className="flex items-center gap-4 mb-5">
-                        <div className={`w-14 h-10 rounded-md overflow-hidden shadow-lg border flex-shrink-0 relative ${isDark ? 'border-white/10' : 'border-slate-200 bg-white'}`}>
+                      <div className="flex items-center gap-3 sm:gap-4 mb-4 sm:mb-5 min-w-0">
+                        <div className={`w-12 h-9 sm:w-14 sm:h-10 rounded-md overflow-hidden shadow-lg border flex-shrink-0 relative ${isDark ? 'border-white/10' : 'border-slate-200 bg-white'}`}>
                            <img 
                               src={`https://flagcdn.com/w160/${stats.next.code.toLowerCase()}.png`}
                               alt={stats.next.country}
@@ -726,13 +801,13 @@ const App: React.FC = () => {
                            />
                            <div className="absolute inset-0 ring-1 ring-inset ring-black/10 rounded-md"></div>
                         </div>
-                        <div className="min-w-0">
-                           <p className={`text-2xl font-black truncate leading-none mb-1 ${isDark ? 'text-white' : 'text-slate-900'}`}>{stats.next.country}</p>
+                        <div className="min-w-0 flex-1">
+                           <p className={`text-xl sm:text-2xl font-black truncate leading-none mb-1 ${isDark ? 'text-white' : 'text-slate-900'}`}>{stats.next.country}</p>
                            <p className={`text-xs truncate font-medium ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{stats.next.zone}</p>
                         </div>
                       </div>
 
-                      <div className={`flex items-end gap-2 font-mono mb-4 ${isDark ? 'text-blue-200' : 'text-blue-600'}`}>
+                      <div className={`flex flex-wrap items-end gap-x-2 gap-y-0.5 font-mono mb-4 ${isDark ? 'text-blue-200' : 'text-blue-600'}`}>
                          {(() => {
                            const parts = formatFullCountdownParts(stats.next.timeTo2027);
                            const displayTime = parts.days !== "00" 
@@ -740,12 +815,12 @@ const App: React.FC = () => {
                               : `${parts.hours}:${parts.minutes}:${parts.seconds}`;
                            
                            return (
-                             <span className={`text-3xl font-bold tabular-nums tracking-tight animate-tick ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                             <span className={`text-2xl sm:text-3xl font-bold tabular-nums tracking-tight animate-tick whitespace-nowrap ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                {displayTime}
                              </span>
                            );
                          })()}
-                         <span className="mb-1.5 text-xs font-bold uppercase tracking-wider opacity-60">{t.remaining}</span>
+                         <span className="mb-1 text-xs font-bold uppercase tracking-wider opacity-60">{t.remaining}</span>
                       </div>
 
                       <div className="mt-auto">
@@ -768,16 +843,16 @@ const App: React.FC = () => {
           <motion.div 
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
-            className={`backdrop-blur-xl rounded-3xl p-6 border flex flex-col justify-between shadow-xl ${isDark ? 'bg-slate-900/30 border-white/10' : 'bg-white border-slate-200 shadow-[0_8px_30px_rgba(0,0,0,0.05)]'}`}>
+            className={`backdrop-blur-xl rounded-3xl p-4 sm:p-6 border flex flex-col justify-between shadow-xl ${isDark ? 'bg-slate-900/30 border-white/10' : 'bg-white border-slate-200 shadow-[0_8px_30px_rgba(0,0,0,0.05)]'}`}>
             <div>
               <h3 className={`text-lg font-bold mb-4 ${isDark ? 'text-white' : 'text-slate-900'}`}>{t.globalStatus}</h3>
-              <div className="space-y-4">
-                <div className={`flex justify-between items-center p-3 rounded-xl border backdrop-blur-md ${isDark ? 'bg-white/5 border-white/5' : 'bg-white border-slate-200 shadow-sm'}`}>
-                  <span className={`text-sm ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{t.countriesIn2027}</span>
-                  <span className="text-xl font-bold text-emerald-500 animate-pop" key={stats.in2027}>{stats.in2027}</span>
+              <div className="space-y-3 sm:space-y-4">
+                <div className={`flex justify-between items-center gap-3 p-3 rounded-xl border backdrop-blur-md ${isDark ? 'bg-white/5 border-white/5' : 'bg-white border-slate-200 shadow-sm'}`}>
+                  <span className={`text-sm truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{t.countriesIn2027}</span>
+                  <span className="text-xl font-bold text-emerald-500 animate-pop shrink-0 tabular-nums" key={stats.in2027}>{stats.in2027}</span>
                 </div>
-                <div className={`flex justify-between items-center p-3 rounded-xl border backdrop-blur-md ${isDark ? 'bg-white/5 border-white/5' : 'bg-white border-slate-200 shadow-sm'}`}>
-                  <span className={`text-sm ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{t.remainingCount}</span>
+                <div className={`flex justify-between items-center gap-3 p-3 rounded-xl border backdrop-blur-md ${isDark ? 'bg-white/5 border-white/5' : 'bg-white border-slate-200 shadow-sm'}`}>
+                  <span className={`text-sm truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{t.remainingCount}</span>
                   <span className="text-xl font-bold text-blue-500 animate-pop" key={stats.remaining}>{stats.remaining}</span>
                 </div>
               </div>
@@ -807,30 +882,32 @@ const App: React.FC = () => {
         />
 
         {/* Search & View Controls */}
-        <div className={`flex flex-col md:flex-row gap-4 mb-8 items-center justify-between sticky top-20 z-30 p-2 -mx-2 rounded-2xl backdrop-blur-xl border transition-colors shadow-lg ${isDark ? 'bg-black/20 border-white/10 shadow-black/10' : 'bg-white/90 border-slate-200 shadow-sm'}`}>
-          <div className="relative w-full md:w-96">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" size={18} />
+        <div className={`flex items-center gap-2 sm:gap-4 mb-6 sm:mb-8 justify-between sticky top-16 sm:top-20 z-30 p-2 rounded-2xl backdrop-blur-xl border transition-colors shadow-lg ${isDark ? 'bg-black/20 border-white/10 shadow-black/10' : 'bg-white/90 border-slate-200 shadow-sm'}`}>
+          <div className="relative min-w-0 flex-1 md:max-w-sm">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" size={18} />
             <input 
               type="text" 
               placeholder={t.searchPlaceholder}
-              className={`w-full border rounded-xl py-3 pl-12 pr-4 focus:outline-none focus:ring-2 focus:ring-blue-500/50 transition-all placeholder:text-slate-600 ${isDark ? 'bg-slate-900/60 border-white/10 text-white' : 'bg-white border-slate-200 text-slate-900 focus:bg-white'}`}
+              className={`w-full border rounded-xl py-2.5 sm:py-3 pl-10 sm:pl-12 pr-3 sm:pr-4 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-blue-500/50 transition-all placeholder:text-slate-600 ${isDark ? 'bg-slate-900/60 border-white/10 text-white' : 'bg-white border-slate-200 text-slate-900 focus:bg-white'}`}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
 
-          <div className={`flex items-center gap-2 p-1 rounded-xl border ${isDark ? 'bg-slate-900/60 border-white/10' : 'bg-white border-slate-200'}`}>
+          <div className={`flex items-center gap-1 sm:gap-2 p-1 rounded-xl border shrink-0 ${isDark ? 'bg-slate-900/60 border-white/10' : 'bg-white border-slate-200'}`}>
             <button 
               onClick={() => setViewMode('grid')}
+              aria-label="Grid view"
               className={`p-2 rounded-lg transition-all ${viewMode === 'grid' ? (isDark ? 'bg-white text-black shadow-lg' : 'bg-slate-100 text-slate-900 shadow-inner') : 'text-slate-400 hover:text-slate-500'}`}
             >
-              <LayoutGrid size={20} />
+              <LayoutGrid size={18} />
             </button>
             <button 
               onClick={() => setViewMode('list')}
+              aria-label="List view"
               className={`p-2 rounded-lg transition-all ${viewMode === 'list' ? (isDark ? 'bg-white text-black shadow-lg' : 'bg-slate-100 text-slate-900 shadow-inner') : 'text-slate-400 hover:text-slate-500'}`}
             >
-              <List size={20} />
+              <List size={18} />
             </button>
           </div>
         </div>
@@ -936,6 +1013,7 @@ const App: React.FC = () => {
         isOpen={castModalOpen}
         onClose={() => setCastModalOpen(false)}
         castSupported={castSupported}
+        castAvailability={castAvailability}
         isCasting={isCasting}
         isConnecting={isCastConnecting}
         castError={castError}
@@ -946,10 +1024,10 @@ const App: React.FC = () => {
         theme={theme}
       />
 
-      <footer className={`mt-20 border-t py-12 px-4 backdrop-blur-xl relative z-10 ${isDark ? 'border-white/5 bg-slate-950/60' : 'border-slate-200 bg-white/70'}`}>
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-8">
-          <div className="flex items-center gap-4">
-            <div className={`p-3 rounded-2xl ${isDark ? 'bg-white/5' : 'bg-white shadow-sm border border-slate-200'}`}>
+      <footer className={`mt-14 sm:mt-20 border-t py-8 sm:py-12 px-4 backdrop-blur-xl relative z-10 ${isDark ? 'border-white/5 bg-slate-950/60' : 'border-slate-200 bg-white/70'}`}>
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 sm:gap-8">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <div className={`p-2.5 sm:p-3 rounded-2xl shrink-0 ${isDark ? 'bg-white/5' : 'bg-white shadow-sm border border-slate-200'}`}>
               <Globe className="text-slate-400" size={24} />
             </div>
             <div>

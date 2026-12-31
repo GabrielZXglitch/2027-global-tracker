@@ -150,7 +150,7 @@ const TvMode: React.FC<TvModeProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex flex-col justify-between overflow-hidden select-none ${
+      className={`fixed inset-0 z-50 flex flex-col justify-between overflow-x-clip overflow-y-auto lg:overflow-hidden select-none ${
         isDark ? 'text-slate-100 bg-black' : 'text-slate-900 bg-white'
       }`}
     >
@@ -158,33 +158,33 @@ const TvMode: React.FC<TvModeProps> = ({
       {showFireworks && <Fireworks title={t.fireworksTitle} />}
 
       {/* Top TV Broadcast Header */}
-      <header className="relative z-10 flex items-center justify-between px-6 md:px-12 pt-5 md:pt-8">
-        <div className="flex items-center gap-3 md:gap-4">
-          <div className="w-10 h-10 md:w-12 md:h-12 rounded-2xl flex items-center justify-center bg-gradient-to-br from-blue-600 to-indigo-700 shadow-lg shadow-blue-900/30 ring-1 ring-white/10">
-            <Globe className="text-white" size={24} />
+      <header className="relative z-10 flex items-center justify-between gap-2 px-4 sm:px-6 md:px-12 pt-4 sm:pt-5 md:pt-8">
+        <div className="flex items-center gap-2.5 sm:gap-3 md:gap-4 min-w-0">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 shrink-0 rounded-2xl flex items-center justify-center bg-gradient-to-br from-blue-600 to-indigo-700 shadow-lg shadow-blue-900/30 ring-1 ring-white/10">
+            <Globe className="text-white w-5 h-5 md:w-6 md:h-6" />
           </div>
-          <div>
-            <h1 className={`text-lg md:text-2xl font-black tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+          <div className="min-w-0">
+            <h1 className={`text-base sm:text-lg md:text-2xl font-black tracking-tight truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
               {t.appTitle}
             </h1>
-            <div className="flex items-center gap-2 text-[11px] md:text-xs font-semibold uppercase tracking-widest text-emerald-500">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <Tv size={12} />
-              <span>{t.tvCastBadge}</span>
+            <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px] md:text-xs font-semibold uppercase tracking-wider sm:tracking-widest text-emerald-500 min-w-0">
+              <span className="w-2 h-2 shrink-0 rounded-full bg-emerald-500 animate-pulse" />
+              <Tv size={12} className="shrink-0" />
+              <span className="truncate">{t.tvCastBadge}</span>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 md:gap-4">
+        <div className="flex items-center gap-2 sm:gap-3 md:gap-4 shrink-0">
           {localStatus && (
             <div
-              className={`hidden sm:flex items-center gap-2.5 px-4 py-2 rounded-full border backdrop-blur-xl ${
+              className={`hidden sm:flex items-center gap-2.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full border backdrop-blur-xl ${
                 isDark ? 'bg-white/5 border-white/10 text-slate-200' : 'bg-white/80 border-slate-200 text-slate-800'
               }`}
             >
-              <Clock size={16} className="text-blue-400" />
+              <Clock size={16} className="text-blue-400 shrink-0" />
               <span className="font-mono text-sm md:text-base font-bold tabular-nums">{localStatus.localTime}</span>
-              <span className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{localStatus.zone}</span>
+              <span className={`hidden md:inline text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{localStatus.zone}</span>
             </div>
           )}
 
@@ -224,14 +224,14 @@ const TvMode: React.FC<TvModeProps> = ({
       </header>
 
       {/* Center Giant Local Countdown */}
-      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 md:px-12 py-4">
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 sm:px-6 md:px-12 py-3 sm:py-4">
         <motion.div
           initial={{ opacity: 0, scale: 0.96 }}
           animate={{ opacity: 1, scale: 1 }}
           className="w-full max-w-6xl text-center"
         >
           <p
-            className={`text-xs sm:text-sm md:text-lg font-bold uppercase tracking-[0.25em] mb-4 md:mb-6 ${
+            className={`text-[11px] sm:text-sm md:text-lg font-bold uppercase tracking-[0.18em] sm:tracking-[0.25em] mb-3 sm:mb-4 md:mb-6 ${
               localStatus?.isIn2027 ? 'text-emerald-400' : isDark ? 'text-blue-300' : 'text-blue-600'
             }`}
           >
@@ -240,12 +240,12 @@ const TvMode: React.FC<TvModeProps> = ({
 
           {localStatus?.isIn2027 ? (
             <div className="py-4 md:py-8">
-              <p className="text-6xl sm:text-7xl md:text-9xl lg:text-[10rem] font-black tracking-tighter bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-300 animate-pop leading-none">
+              <p className="text-[clamp(2.75rem,11vw,9.5rem)] font-black tracking-tighter bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-300 animate-pop leading-none break-words">
                 {t.happyNewYear}
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-5 md:gap-7 max-w-5xl mx-auto">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-5 md:gap-7 max-w-5xl mx-auto">
               {[
                 { key: 'days', val: countdownParts.days, label: t.days, gold: false },
                 { key: 'hrs', val: countdownParts.hours, label: t.hrs, gold: false },
@@ -254,7 +254,7 @@ const TvMode: React.FC<TvModeProps> = ({
               ].map((item) => (
                 <div
                   key={item.key}
-                  className={`relative overflow-hidden rounded-3xl border backdrop-blur-2xl py-5 sm:py-7 md:py-10 px-3 shadow-2xl ${
+                  className={`relative overflow-hidden min-w-0 rounded-2xl sm:rounded-3xl border backdrop-blur-2xl py-4 sm:py-7 md:py-10 px-2 sm:px-3 shadow-2xl ${
                     item.gold
                       ? isDark
                         ? 'bg-gradient-to-b from-slate-900/50 to-amber-900/25 border-amber-500/30 shadow-amber-900/20'
@@ -267,14 +267,14 @@ const TvMode: React.FC<TvModeProps> = ({
                   {item.gold && <div className="absolute inset-0 bg-amber-500/5 pointer-events-none" />}
                   <span
                     key={item.val}
-                    className={`relative z-10 block font-mono font-black tracking-tighter tabular-nums leading-none text-5xl sm:text-6xl md:text-8xl lg:text-9xl animate-slide-up ${
+                    className={`relative z-10 block font-mono font-black tracking-tighter tabular-nums leading-none text-[clamp(2.25rem,8vw,7.5rem)] animate-slide-up ${
                       item.gold ? 'text-gradient-gold' : isDark ? 'text-white' : 'text-slate-900'
                     }`}
                   >
                     {item.val}
                   </span>
                   <span
-                    className={`relative z-10 block mt-2 md:mt-4 text-[11px] sm:text-xs md:text-sm font-bold uppercase tracking-[0.2em] ${
+                    className={`relative z-10 block mt-2 md:mt-4 text-[10px] sm:text-xs md:text-sm font-bold uppercase tracking-wider sm:tracking-[0.2em] truncate ${
                       item.gold ? 'text-amber-500' : isDark ? 'text-slate-400' : 'text-slate-500'
                     }`}
                   >
@@ -288,11 +288,11 @@ const TvMode: React.FC<TvModeProps> = ({
       </main>
 
       {/* Bottom TV Info Strip: Next Country + Global Progress */}
-      <footer className="relative z-10 px-6 md:px-12 pb-6 md:pb-10">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6">
+      <footer className="relative z-10 px-4 sm:px-6 md:px-12 pb-4 sm:pb-6 md:pb-10">
+        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 md:gap-6">
           {/* Next Country Card */}
           <div
-            className={`lg:col-span-7 rounded-3xl border backdrop-blur-2xl p-5 md:p-6 shadow-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+            className={`lg:col-span-7 min-w-0 rounded-2xl sm:rounded-3xl border backdrop-blur-2xl p-4 sm:p-5 md:p-6 shadow-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 ${
               isDark
                 ? 'bg-blue-950/35 border-blue-400/25'
                 : 'bg-white/90 border-blue-200'
@@ -300,58 +300,58 @@ const TvMode: React.FC<TvModeProps> = ({
           >
             {nextArrival ? (
               <>
-                <div className="flex items-center gap-4 md:gap-5 min-w-0">
-                  <div className={`w-16 h-11 md:w-20 md:h-14 rounded-xl overflow-hidden shadow-lg border flex-shrink-0 ${isDark ? 'border-white/15' : 'border-slate-200'}`}>
+                <div className="flex items-center gap-3 sm:gap-4 md:gap-5 min-w-0 flex-1">
+                  <div className={`w-12 h-9 sm:w-16 sm:h-11 md:w-20 md:h-14 rounded-xl overflow-hidden shadow-lg border flex-shrink-0 ${isDark ? 'border-white/15' : 'border-slate-200'}`}>
                     <img
                       src={`https://flagcdn.com/w160/${nextArrival.code.toLowerCase()}.png`}
                       alt={nextArrival.country}
                       className="w-full h-full object-cover"
                     />
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] md:text-xs font-bold uppercase tracking-widest text-blue-400 flex items-center gap-1.5 mb-1">
-                      <Timer size={14} />
-                      <span>{t.nextArrival}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[10px] sm:text-[11px] md:text-xs font-bold uppercase tracking-widest text-blue-400 flex items-center gap-1.5 mb-0.5 sm:mb-1">
+                      <Timer size={14} className="shrink-0" />
+                      <span className="truncate">{t.nextArrival}</span>
                     </p>
-                    <p className={`text-2xl md:text-3xl font-black truncate leading-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                    <p className={`text-lg sm:text-2xl md:text-3xl font-black truncate leading-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
                       {nextArrival.country}
                     </p>
-                    <p className={`text-xs md:text-sm font-mono truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                    <p className={`text-[11px] sm:text-xs md:text-sm font-mono truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                       {nextArrival.zone}
                     </p>
                   </div>
                 </div>
 
                 <div className="sm:text-right flex-shrink-0">
-                  <p className={`font-mono font-black tabular-nums tracking-tight text-3xl md:text-4xl ${isDark ? 'text-blue-200' : 'text-blue-700'}`}>
+                  <p className={`font-mono font-black tabular-nums tracking-tight text-2xl sm:text-3xl md:text-4xl whitespace-nowrap ${isDark ? 'text-blue-200' : 'text-blue-700'}`}>
                     {nextDisplay}
                   </p>
-                  <p className={`text-[10px] md:text-xs font-bold uppercase tracking-widest mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                  <p className={`text-[10px] md:text-xs font-bold uppercase tracking-widest mt-0.5 sm:mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                     {t.remaining}
                   </p>
                 </div>
               </>
             ) : (
               <div className="flex items-center gap-3 text-emerald-400 py-2">
-                <CheckCircle2 size={28} />
-                <p className="text-xl md:text-2xl font-black">{t.tvAllArrived}</p>
+                <CheckCircle2 size={28} className="shrink-0" />
+                <p className="text-lg sm:text-xl md:text-2xl font-black">{t.tvAllArrived}</p>
               </div>
             )}
           </div>
 
           {/* Global Progress Card */}
           <div
-            className={`lg:col-span-5 rounded-3xl border backdrop-blur-2xl p-5 md:p-6 shadow-2xl flex flex-col justify-between gap-3 ${
+            className={`lg:col-span-5 min-w-0 rounded-2xl sm:rounded-3xl border backdrop-blur-2xl p-4 sm:p-5 md:p-6 shadow-2xl flex flex-col justify-between gap-3 ${
               isDark
                 ? 'bg-slate-900/45 border-white/10'
                 : 'bg-white/90 border-slate-200'
             }`}
           >
-            <div className="flex items-center justify-between gap-3">
-              <span className={`text-xs font-bold uppercase tracking-widest ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+            <div className="flex items-center justify-between gap-2 sm:gap-3 min-w-0">
+              <span className={`text-[11px] sm:text-xs font-bold uppercase tracking-wider sm:tracking-widest truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                 {t.tvProgressLabel}
               </span>
-              <span className="font-mono text-lg md:text-xl font-black text-emerald-400 tabular-nums">
+              <span className="font-mono text-base sm:text-lg md:text-xl font-black text-emerald-400 tabular-nums shrink-0 whitespace-nowrap">
                 {arrivedCount} / {totalCount} ({progressPercent}%)
               </span>
             </div>
