@@ -37,7 +37,7 @@ export interface TimeZoneData {
   country: string;
   code: string; // ISO 3166-1 alpha-2 country code
   continent: string;
-  offset: number; // nominal offset in minutes (computed accurately at runtime for NY 2027)
+  offset: number; // nominal offset in minutes (computed accurately at runtime for NY 2028)
   cities: string[];
   subRegionKey?: SubRegionKey;
 }
@@ -49,10 +49,10 @@ export interface TransitionStatus {
   code: string;
   continent: string;
   cities: string[];
-  isIn2027: boolean;
+  isIn2028: boolean;
   localTime: string;
-  timeTo2027: number; // in milliseconds (negative if already in 2027)
-  offset: number; // exact offset in minutes at NY 2027
+  timeTo2028: number; // in milliseconds (negative if already in 2028)
+  offset: number; // exact offset in minutes at NY 2028
 }
 
 export interface CelebrationInsight {
@@ -65,7 +65,7 @@ export interface CelebrationInsight {
 export interface AppTranslations {
   appTitle: string;
   liveUpdates: string;
-  countriesIn2027: string;
+  countriesIn2028: string;
   heroTitle: string;
   heroSubtitle: string;
   globalTransition: string;
@@ -73,7 +73,8 @@ export interface AppTranslations {
   localHorizon: string;
   happyNewYear: string;
   fireworksTitle: string;
-  in2027: string;
+  fireworksDismissHint: string;
+  in2028: string;
   days: string;
   hrs: string;
   min: string;

@@ -18,12 +18,13 @@ import Timeline from './components/Timeline';
 import TvMode from './components/TvMode';
 import CastModal, { CastAvailability } from './components/CastModal';
 import { getCelebrationInsight } from './services/geminiService';
-import { 
-  initAudio, 
-  playCelebrationSound, 
-  playCountdownBeep, 
-  playTick, 
-  playRandomEffect 
+import { getPerformanceProfile } from './services/performanceService';
+import {
+  unlockAudio,
+  playCelebrationSound,
+  playCountdownBeep,
+  playTick,
+  playRandomEffect,
 } from './services/audioService';
 import { Globe, Timer, Search, LayoutGrid, List, MapPin, Sparkles, CheckCircle2, Clock, ChevronRight, Languages as LangIcon, Sun, Moon, Cast } from 'lucide-react';
 
@@ -93,6 +94,12 @@ const App: React.FC = () => {
   const lastAudioSecondRef = useRef<number>(-1);
 
   const hasCelebratedRef = useRef<boolean>(false);
+  const pendingCelebrationAudioRef = useRef<boolean>(false);
+  const fireworksTimerRef = useRef<number | null>(null);
+  const isLocal2028Ref = useRef<boolean>(false);
+
+  const performanceProfile = useMemo(() => getPerformanceProfile(), []);
+  const reduceBlur = performanceProfile.reduceBlur;
 
   // Detect dedicated TV receiver launch (?tv=1)
   const [isTvReceiver] = useState<boolean>(() => {
@@ -287,16 +294,33 @@ const App: React.FC = () => {
     };
   }, [castModalOpen, castSupported, buildTvUrl]);
 
-  // Initialize audio context on first user interaction to unlock audio
+  // Continuously unlock audio on any touch, click, pointer, or remote key press (Android/iOS/Smart TV)
   useEffect(() => {
-    const handleInteraction = () => {
-      initAudio();
+    const handleGesture = async () => {
+      const unlocked = await unlockAudio();
+      if (unlocked && pendingCelebrationAudioRef.current && isLocal2028Ref.current) {
+        pendingCelebrationAudioRef.current = false;
+        playCelebrationSound();
+      }
     };
-    window.addEventListener('click', handleInteraction, { once: true });
-    window.addEventListener('keydown', handleInteraction, { once: true });
+    window.addEventListener('pointerdown', handleGesture, { passive: true });
+    window.addEventListener('touchstart', handleGesture, { passive: true });
+    window.addEventListener('click', handleGesture, { passive: true });
+    window.addEventListener('keydown', handleGesture, { passive: true });
     return () => {
-      window.removeEventListener('click', handleInteraction);
-      window.removeEventListener('keydown', handleInteraction);
+      window.removeEventListener('pointerdown', handleGesture);
+      window.removeEventListener('touchstart', handleGesture);
+      window.removeEventListener('click', handleGesture);
+      window.removeEventListener('keydown', handleGesture);
+    };
+  }, []);
+
+  // Clean up fireworks timer on unmount
+  useEffect(() => {
+    return () => {
+      if (fireworksTimerRef.current !== null) {
+        window.clearTimeout(fireworksTimerRef.current);
+      }
     };
   }, []);
 
@@ -308,7 +332,7 @@ const App: React.FC = () => {
     return () => window.clearInterval(interval);
   }, []);
 
-  // Precompute exact NY 2027 arrival UTC and offset once per zone
+  // Precompute exact NY 2028 arrival UTC and offset once per zone
   const zoneSchedule = useMemo(() => {
     return TIMEZONES.map((tz) => {
       const { arrivalUTC, offset } = getZoneArrivalUTC(tz.zone, tz.offset);
@@ -370,8 +394,8 @@ const App: React.FC = () => {
     const nowMs = now.getTime();
     return zoneDisplay.map((tz) => {
       const localTimeStr = tz.formatter ? tz.formatter.format(now) : now.toISOString();
-      const timeTo2027 = tz.arrivalUTC - nowMs;
-      const isIn2027 = timeTo2027 <= 0;
+      const timeTo2028 = tz.arrivalUTC - nowMs;
+      const isIn2028 = timeTo2028 <= 0;
 
       return {
         zone: tz.zone,
@@ -380,9 +404,9 @@ const App: React.FC = () => {
         code: tz.code,
         continent: tz.continent,
         cities: tz.cities,
-        isIn2027,
+        isIn2028,
         localTime: localTimeStr,
-        timeTo2027,
+        timeTo2028,
         offset: tz.offset,
       } as TransitionStatus;
     });
@@ -400,15 +424,15 @@ const App: React.FC = () => {
         hour12: false
       });
       const localTimeStr = formatter.format(now);
-      const isIn2027 = now.getFullYear() >= TARGET_YEAR;
+      const isIn2028 = now.getFullYear() >= TARGET_YEAR;
 
-      const startOf2027Local = new Date(TARGET_YEAR, 0, 1, 0, 0, 0);
-      const timeTo2027 = startOf2027Local.getTime() - now.getTime();
+      const startOf2028Local = new Date(TARGET_YEAR, 0, 1, 0, 0, 0);
+      const timeTo2028 = startOf2028Local.getTime() - now.getTime();
       const userOffset = -new Date().getTimezoneOffset();
 
       // --- AUDIO CUES ---
-      if (timeTo2027 > 0 && timeTo2027 <= 60000) {
-        const currentSecond = Math.ceil(timeTo2027 / 1000);
+      if (timeTo2028 > 0 && timeTo2028 <= 60000) {
+        const currentSecond = Math.ceil(timeTo2028 / 1000);
 
         if (currentSecond !== lastAudioSecondRef.current) {
           if (currentSecond <= 10) {
@@ -420,6 +444,8 @@ const App: React.FC = () => {
         }
       }
 
+      isLocal2028Ref.current = isIn2028;
+
       setLocalStatus({
         zone: userZone,
         country: t.localHorizon,
@@ -427,9 +453,9 @@ const App: React.FC = () => {
         code: 'UN',
         continent: '',
         cities: [],
-        isIn2027,
+        isIn2028,
         localTime: localTimeStr,
-        timeTo2027,
+        timeTo2028,
         offset: userOffset
       });
     } catch {
@@ -437,34 +463,60 @@ const App: React.FC = () => {
     }
   }, [now, language, t.localHorizon]);
 
-  // Trigger fireworks and celebration sound
+  const handleDismissFireworks = useCallback(() => {
+    if (fireworksTimerRef.current !== null) {
+      window.clearTimeout(fireworksTimerRef.current);
+      fireworksTimerRef.current = null;
+    }
+    setShowFireworks(false);
+  }, []);
+
+  // Trigger 20-second fireworks and celebration sound at midnight
   useEffect(() => {
-    if (localStatus?.isIn2027) {
+    if (localStatus?.isIn2028) {
       if (!hasCelebratedRef.current) {
         hasCelebratedRef.current = true;
         setShowFireworks(true);
-        playCelebrationSound();
-        const timer = window.setTimeout(() => {
+
+        const played = playCelebrationSound();
+        if (!played) {
+          pendingCelebrationAudioRef.current = true;
+          unlockAudio().then((ok) => {
+            if (ok && pendingCelebrationAudioRef.current && isLocal2028Ref.current) {
+              pendingCelebrationAudioRef.current = false;
+              playCelebrationSound();
+            }
+          });
+        }
+
+        if (fireworksTimerRef.current !== null) {
+          window.clearTimeout(fireworksTimerRef.current);
+        }
+        fireworksTimerRef.current = window.setTimeout(() => {
+          fireworksTimerRef.current = null;
           setShowFireworks(false);
         }, 20000);
-        return () => window.clearTimeout(timer);
       }
     } else {
       hasCelebratedRef.current = false;
+      pendingCelebrationAudioRef.current = false;
+      if (fireworksTimerRef.current !== null) {
+        window.clearTimeout(fireworksTimerRef.current);
+        fireworksTimerRef.current = null;
+      }
       setShowFireworks(false);
     }
-  }, [localStatus?.isIn2027]);
+  }, [localStatus?.isIn2028]);
 
   // Random Atmospheric Sounds during Fireworks
   useEffect(() => {
     if (showFireworks) {
-        const interval = window.setInterval(() => {
-            // Increased frequency for better effect (50% chance every 600ms)
-            if (Math.random() > 0.5) {
-                playRandomEffect();
-            }
-        }, 600);
-        return () => window.clearInterval(interval);
+      const interval = window.setInterval(() => {
+        if (Math.random() > 0.45) {
+          playRandomEffect();
+        }
+      }, 650);
+      return () => window.clearInterval(interval);
     }
   }, [showFireworks]);
 
@@ -490,21 +542,21 @@ const App: React.FC = () => {
     );
   }, [statuses, searchTerm]);
 
-  const arrivedCountries = useMemo(() => filteredStatuses.filter(s => s.isIn2027), [filteredStatuses]);
-  const upcomingCountries = useMemo(() => filteredStatuses.filter(s => !s.isIn2027), [filteredStatuses]);
+  const arrivedCountries = useMemo(() => filteredStatuses.filter(s => s.isIn2028), [filteredStatuses]);
+  const upcomingCountries = useMemo(() => filteredStatuses.filter(s => !s.isIn2028), [filteredStatuses]);
 
   const stats = useMemo(() => {
-    const in2027 = statuses.filter(s => s.isIn2027).length;
+    const in2028 = statuses.filter(s => s.isIn2028).length;
     return {
-      in2027,
-      remaining: statuses.length - in2027,
-      next: statuses.find(s => !s.isIn2027)
+      in2028,
+      remaining: statuses.length - in2028,
+      next: statuses.find(s => !s.isIn2028)
     };
   }, [statuses]);
 
   // Breakdown for Hero Animation
   const countdownParts = localStatus 
-    ? formatFullCountdownParts(localStatus.timeTo2027) 
+    ? formatFullCountdownParts(localStatus.timeTo2028) 
     : { days: "00", hours: "00", minutes: "00", seconds: "00" };
 
   const toggleTheme = () => {
@@ -667,6 +719,8 @@ const App: React.FC = () => {
         countdownParts={countdownParts}
         formatParts={formatFullCountdownParts}
         showFireworks={showFireworks}
+        onDismissFireworks={handleDismissFireworks}
+        performanceProfile={performanceProfile}
         isReceiverOnly={isTvReceiver}
         onExit={handleExitTvMode}
         t={t}
@@ -677,11 +731,18 @@ const App: React.FC = () => {
 
   return (
     <div className={`min-h-screen overflow-x-clip selection:bg-blue-500/30 relative ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
-      <Background theme={theme} />
-      {showFireworks && <Fireworks title={t.fireworksTitle} />}
+      <Background theme={theme} performanceProfile={performanceProfile} />
+      {showFireworks && (
+        <Fireworks
+          title={t.fireworksTitle}
+          dismissHint={t.fireworksDismissHint}
+          onDismiss={handleDismissFireworks}
+          performanceProfile={performanceProfile}
+        />
+      )}
       
       {/* GLASS HEADER */}
-      <header className={`sticky top-0 z-40 backdrop-blur-xl border-b transition-all duration-500 ${isDark ? 'bg-black/10 border-white/10 shadow-[0_4px_30px_rgba(0,0,0,0.1)]' : 'bg-white/90 border-slate-200 shadow-sm'}`}>
+      <header className={`sticky top-0 z-40 ${reduceBlur ? '' : 'backdrop-blur-xl'} border-b transition-all duration-500 ${isDark ? `${reduceBlur ? 'bg-slate-950/90' : 'bg-black/10'} border-white/10 shadow-[0_4px_30px_rgba(0,0,0,0.1)]` : 'bg-white/95 border-slate-200 shadow-sm'}`}>
         <div className="max-w-7xl mx-auto px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl flex items-center justify-center shadow-lg ring-1 transition-all bg-gradient-to-br from-blue-600 to-indigo-700 shadow-blue-900/20 ring-white/10 backdrop-blur-md">
@@ -701,7 +762,7 @@ const App: React.FC = () => {
                   <span>{t.liveUpdates}</span>
                 </div>
                 <div className="flex items-center gap-2 whitespace-nowrap">
-                 <span className={isDark ? 'text-white' : 'text-slate-900'}>{stats.in2027}</span> {t.countriesIn2027}
+                 <span className={isDark ? 'text-white' : 'text-slate-900'}>{stats.in2028}</span> {t.countriesIn2028}
                 </div>
             </div>
 
@@ -784,7 +845,7 @@ const App: React.FC = () => {
           <motion.div 
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className={`lg:col-span-2 relative overflow-hidden backdrop-blur-xl rounded-3xl p-4 sm:p-6 md:p-8 border shadow-2xl group transition-all duration-500 ${isDark ? 'bg-slate-900/30 border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.3)]' : 'bg-white border-slate-200 shadow-[0_8px_30px_rgba(0,0,0,0.05)]'}`}>
+            className={`lg:col-span-2 relative overflow-hidden ${reduceBlur ? '' : 'backdrop-blur-xl'} rounded-3xl p-4 sm:p-6 md:p-8 border shadow-2xl group transition-all duration-500 ${isDark ? `${reduceBlur ? 'bg-slate-900/80' : 'bg-slate-900/30'} border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.3)]` : 'bg-white border-slate-200 shadow-[0_8px_30px_rgba(0,0,0,0.05)]'}`}>
             {/* Glossy sheen */}
             <div className="absolute inset-0 bg-gradient-to-br from-white/30 via-transparent to-transparent pointer-events-none"></div>
 
@@ -798,21 +859,21 @@ const App: React.FC = () => {
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                 {localStatus && (
-                  <div className={`min-w-0 backdrop-blur-2xl p-3 sm:p-5 md:p-6 rounded-2xl border transition-all duration-500 shadow-lg ${
-                    localStatus.isIn2027 
-                      ? (isDark ? 'bg-emerald-950/30 border-emerald-500/30' : 'bg-emerald-50/20 border-emerald-100 shadow-emerald-500/10') 
-                      : (isDark ? 'bg-black/20 border-white/10 hover:border-white/20' : 'bg-white border-slate-200 shadow-sm')
+                  <div className={`min-w-0 ${reduceBlur ? '' : 'backdrop-blur-2xl'} p-3 sm:p-5 md:p-6 rounded-2xl border transition-all duration-500 shadow-lg ${
+                    localStatus.isIn2028 
+                      ? (isDark ? 'bg-emerald-950/45 border-emerald-500/30' : 'bg-emerald-50/20 border-emerald-100 shadow-emerald-500/10') 
+                      : (isDark ? `${reduceBlur ? 'bg-slate-950/75' : 'bg-black/20'} border-white/10 hover:border-white/20` : 'bg-white border-slate-200 shadow-sm')
                   }`}>
                     <p className={`text-[11px] sm:text-xs uppercase tracking-widest font-bold mb-3 sm:mb-4 flex items-center gap-2 ${
-                      localStatus.isIn2027 ? 'text-emerald-500' : (isDark ? 'text-slate-400' : 'text-slate-500')
+                      localStatus.isIn2028 ? 'text-emerald-500' : (isDark ? 'text-slate-400' : 'text-slate-500')
                     }`}>
-                      <MapPin size={14} className={`shrink-0 ${localStatus.isIn2027 ? "text-emerald-500" : "text-blue-500"}`} />
+                      <MapPin size={14} className={`shrink-0 ${localStatus.isIn2028 ? "text-emerald-500" : "text-blue-500"}`} />
                       <span className="truncate">{t.localTime}</span>
                     </p>
                     
                     {/* ANIMATED COUNTDOWN DISPLAY */}
                     <div className="flex flex-col">
-                        {localStatus.isIn2027 ? (
+                        {localStatus.isIn2028 ? (
                            <span className="text-3xl sm:text-4xl md:text-6xl font-mono font-black tracking-tighter bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 to-emerald-600 animate-pop py-3 sm:py-4 break-words">
                              {t.happyNewYear}
                            </span>
@@ -820,7 +881,7 @@ const App: React.FC = () => {
                            // Proportional Countdown Grid
                            <div className="grid grid-cols-2 min-[360px]:grid-cols-4 gap-1.5 sm:gap-3 md:gap-4 py-1 sm:py-2">
                                {/* Days */}
-                               <div className={`min-w-0 flex flex-col items-center p-2 sm:p-3 md:p-4 rounded-xl border backdrop-blur-xl shadow-lg ${isDark ? 'bg-slate-900/40 border-white/10' : 'bg-slate-50 border-slate-200 shadow-sm'}`}>
+                               <div className={`min-w-0 flex flex-col items-center p-2 sm:p-3 md:p-4 rounded-xl border ${reduceBlur ? '' : 'backdrop-blur-xl'} shadow-lg ${isDark ? 'bg-slate-900/55 border-white/10' : 'bg-slate-50 border-slate-200 shadow-sm'}`}>
                                    <span key={countdownParts.days} className={`text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-mono font-black tracking-tighter leading-none tabular-nums animate-slide-up block ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                        {countdownParts.days}
                                    </span>
@@ -828,7 +889,7 @@ const App: React.FC = () => {
                                </div>
 
                                {/* Hours */}
-                               <div className={`min-w-0 flex flex-col items-center p-2 sm:p-3 md:p-4 rounded-xl border backdrop-blur-xl shadow-lg ${isDark ? 'bg-slate-900/40 border-white/10' : 'bg-slate-50 border-slate-200 shadow-sm'}`}>
+                               <div className={`min-w-0 flex flex-col items-center p-2 sm:p-3 md:p-4 rounded-xl border ${reduceBlur ? '' : 'backdrop-blur-xl'} shadow-lg ${isDark ? 'bg-slate-900/55 border-white/10' : 'bg-slate-50 border-slate-200 shadow-sm'}`}>
                                    <span key={countdownParts.hours} className={`text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-mono font-black tracking-tighter leading-none tabular-nums animate-slide-up block ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                        {countdownParts.hours}
                                    </span>
@@ -836,7 +897,7 @@ const App: React.FC = () => {
                                </div>
 
                                {/* Minutes */}
-                               <div className={`min-w-0 flex flex-col items-center p-2 sm:p-3 md:p-4 rounded-xl border backdrop-blur-xl shadow-lg ${isDark ? 'bg-slate-900/40 border-white/10' : 'bg-slate-50 border-slate-200 shadow-sm'}`}>
+                               <div className={`min-w-0 flex flex-col items-center p-2 sm:p-3 md:p-4 rounded-xl border ${reduceBlur ? '' : 'backdrop-blur-xl'} shadow-lg ${isDark ? 'bg-slate-900/55 border-white/10' : 'bg-slate-50 border-slate-200 shadow-sm'}`}>
                                    <span key={countdownParts.minutes} className={`text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-mono font-black tracking-tighter leading-none tabular-nums animate-slide-up block ${isDark ? 'text-white' : 'text-slate-900'}`}>
                                        {countdownParts.minutes}
                                    </span>
@@ -844,7 +905,7 @@ const App: React.FC = () => {
                                </div>
 
                                {/* Seconds */}
-                               <div className={`min-w-0 flex flex-col items-center p-2 sm:p-3 md:p-4 rounded-xl border backdrop-blur-xl shadow-lg relative overflow-hidden ${isDark ? 'bg-gradient-to-b from-slate-900/40 to-amber-900/20 border-amber-500/20 shadow-amber-900/10' : 'bg-white border-amber-200 shadow-amber-100/50'}`}>
+                               <div className={`min-w-0 flex flex-col items-center p-2 sm:p-3 md:p-4 rounded-xl border ${reduceBlur ? '' : 'backdrop-blur-xl'} shadow-lg relative overflow-hidden ${isDark ? 'bg-gradient-to-b from-slate-900/55 to-amber-900/25 border-amber-500/20 shadow-amber-900/10' : 'bg-white border-amber-200 shadow-amber-100/50'}`}>
                                    <div className="absolute inset-0 bg-amber-500/5"></div>
                                    <span key={countdownParts.seconds} className="text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-mono font-black text-gradient-gold tracking-tighter leading-none tabular-nums animate-slide-up block relative z-10">
                                        {countdownParts.seconds}
@@ -855,7 +916,7 @@ const App: React.FC = () => {
                         )}
                     </div>
 
-                    {!localStatus.isIn2027 && (
+                    {!localStatus.isIn2028 && (
                       <div className={`mt-3 sm:mt-4 pt-3 sm:pt-4 border-t flex items-center gap-2 ${isDark ? 'border-white/5' : 'border-slate-200'}`}>
                         <Clock size={14} className="text-slate-500 shrink-0" />
                         <span key={localStatus.localTime} className={`text-xs font-mono animate-slide-up ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>{localStatus.localTime}</span>
@@ -865,7 +926,7 @@ const App: React.FC = () => {
                 )}
 
                 {stats.next && (
-                  <div className={`min-w-0 backdrop-blur-2xl p-4 sm:p-6 rounded-2xl border shadow-xl transition-all relative overflow-hidden group/next cursor-pointer ${isDark ? 'bg-blue-600/10 border-blue-500/10 hover:bg-blue-600/20' : 'bg-white border-blue-100 hover:border-blue-300 shadow-sm'}`} onClick={() => handleCountryClick(stats.next!.country)}>
+                  <div className={`min-w-0 ${reduceBlur ? '' : 'backdrop-blur-2xl'} p-4 sm:p-6 rounded-2xl border shadow-xl transition-all relative overflow-hidden group/next cursor-pointer ${isDark ? `${reduceBlur ? 'bg-blue-950/60' : 'bg-blue-600/10'} border-blue-500/10 hover:bg-blue-600/20` : 'bg-white border-blue-100 hover:border-blue-300 shadow-sm'}`} onClick={() => handleCountryClick(stats.next!.country)}>
                     {/* Decorative glow */}
                     <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/10 blur-[50px] rounded-full pointer-events-none group-hover/next:bg-blue-500/20 transition-colors"></div>
 
@@ -897,7 +958,7 @@ const App: React.FC = () => {
 
                       <div className={`flex flex-wrap items-end gap-x-2 gap-y-0.5 font-mono mb-4 ${isDark ? 'text-blue-200' : 'text-blue-600'}`}>
                          {(() => {
-                           const parts = formatFullCountdownParts(stats.next.timeTo2027);
+                           const parts = formatFullCountdownParts(stats.next.timeTo2028);
                            const displayTime = parts.days !== "00" 
                               ? `${parts.days}${t.dayShort} ${parts.hours}${t.hourShort} ${parts.minutes}${t.minuteShort}` 
                               : `${parts.hours}:${parts.minutes}:${parts.seconds}`;
@@ -931,13 +992,13 @@ const App: React.FC = () => {
           <motion.div 
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
-            className={`backdrop-blur-xl rounded-3xl p-4 sm:p-6 border flex flex-col justify-between shadow-xl ${isDark ? 'bg-slate-900/30 border-white/10' : 'bg-white border-slate-200 shadow-[0_8px_30px_rgba(0,0,0,0.05)]'}`}>
+            className={`${reduceBlur ? '' : 'backdrop-blur-xl'} rounded-3xl p-4 sm:p-6 border flex flex-col justify-between shadow-xl ${isDark ? `${reduceBlur ? 'bg-slate-900/80' : 'bg-slate-900/30'} border-white/10` : 'bg-white border-slate-200 shadow-[0_8px_30px_rgba(0,0,0,0.05)]'}`}>
             <div>
               <h3 className={`text-lg font-bold mb-4 ${isDark ? 'text-white' : 'text-slate-900'}`}>{t.globalStatus}</h3>
               <div className="space-y-3 sm:space-y-4">
                 <div className={`flex justify-between items-center gap-3 p-3 rounded-xl border backdrop-blur-md ${isDark ? 'bg-white/5 border-white/5' : 'bg-white border-slate-200 shadow-sm'}`}>
-                  <span className={`text-sm truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{t.countriesIn2027}</span>
-                  <span className="text-xl font-bold text-emerald-500 animate-pop shrink-0 tabular-nums" key={stats.in2027}>{stats.in2027}</span>
+                  <span className={`text-sm truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{t.countriesIn2028}</span>
+                  <span className="text-xl font-bold text-emerald-500 animate-pop shrink-0 tabular-nums" key={stats.in2028}>{stats.in2028}</span>
                 </div>
                 <div className={`flex justify-between items-center gap-3 p-3 rounded-xl border backdrop-blur-md ${isDark ? 'bg-white/5 border-white/5' : 'bg-white border-slate-200 shadow-sm'}`}>
                   <span className={`text-sm truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{t.remainingCount}</span>
@@ -1001,7 +1062,7 @@ const App: React.FC = () => {
         </div>
 
         <div className="space-y-12">
-          {/* Section: Arrived in 2027 */}
+          {/* Section: Arrived in 2028 */}
           {arrivedCountries.length > 0 && (
             <motion.section 
               initial={{ opacity: 0 }}
@@ -1031,6 +1092,7 @@ const App: React.FC = () => {
                     variant={viewMode}
                     t={t}
                     theme={theme}
+                    reduceBlur={reduceBlur}
                   />
                 ))}
               </div>
@@ -1067,6 +1129,7 @@ const App: React.FC = () => {
                     variant={viewMode}
                     t={t}
                     theme={theme}
+                    reduceBlur={reduceBlur}
                   />
                 ))}
               </div>

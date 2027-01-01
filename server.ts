@@ -44,7 +44,7 @@ async function startServer() {
     try {
       const interaction = await ai.interactions.create({
         model: 'gemini-helium',
-        input: `Provide information about how ${rawCountry} celebrates New Year (the transition to 2027). Include a common greeting in their language, one unique tradition, and a fun fact. Respond in ${language}.`,
+        input: `Provide information about how ${rawCountry} celebrates New Year (the transition to 2028). Include a common greeting in their language, one unique tradition, and a fun fact. Respond in ${language}.`,
         store: false,
         response_format: {
           type: 'text',

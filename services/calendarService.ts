@@ -12,18 +12,18 @@ export const downloadCalendarEvent = (status: TransitionStatus, t?: AppTranslati
   };
 
   const now = new Date();
-  const title = (t?.calendarEventTitle || 'New Year 2027 in {country}').replace('{country}', status.country);
-  const description = (t?.calendarEventDesc || 'Celebrate the arrival of 2027 in {country}! (Timezone: {zone})')
+  const title = (t?.calendarEventTitle || 'New Year 2028 in {country}').replace('{country}', status.country);
+  const description = (t?.calendarEventDesc || 'Celebrate the arrival of 2028 in {country}! (Timezone: {zone})')
     .replace('{country}', status.country)
     .replace('{zone}', status.zone);
 
   const icsContent = `BEGIN:VCALENDAR
 VERSION:2.0
-PRODID:-//Global Horizons//2027 Tracker//EN
+PRODID:-//Global Horizons//2028 Tracker//EN
 CALSCALE:GREGORIAN
 METHOD:PUBLISH
 BEGIN:VEVENT
-UID:${Date.now()}@2027tracker.app
+UID:${Date.now()}@2028tracker.app
 DTSTAMP:${formatDate(now)}
 DTSTART:${formatDate(startDate)}
 DTEND:${formatDate(endDate)}
@@ -39,7 +39,7 @@ END:VCALENDAR`;
   const url = window.URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.setAttribute('download', `new_year_2027_${status.rawCountry.replace(/\s+/g, '_').toLowerCase()}.ics`);
+  link.setAttribute('download', `new_year_2028_${status.rawCountry.replace(/\s+/g, '_').toLowerCase()}.ics`);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

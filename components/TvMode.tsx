@@ -2,6 +2,8 @@ import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react'
 import { motion } from 'motion/react';
 import { Globe, Timer, Clock, Minimize2, Maximize2, X, CheckCircle2, Tv, AlertCircle } from 'lucide-react';
 import { TransitionStatus, AppTranslations } from '../types';
+import { PerformanceProfile } from '../services/performanceService';
+import { unlockAudio } from '../services/audioService';
 import Background from './Background';
 import Fireworks from './Fireworks';
 
@@ -22,6 +24,8 @@ interface TvModeProps {
     seconds: string;
   };
   showFireworks: boolean;
+  onDismissFireworks?: () => void;
+  performanceProfile?: PerformanceProfile;
   isReceiverOnly?: boolean;
   onExit: () => void;
   t: AppTranslations;
@@ -34,15 +38,43 @@ interface WakeLockSentinelLike {
 
 interface FullscreenDocumentLike extends Document {
   webkitFullscreenElement?: Element | null;
+  mozFullScreenElement?: Element | null;
+  msFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => Promise<void> | void;
+  mozCancelFullScreen?: () => Promise<void> | void;
+  msExitFullscreen?: () => Promise<void> | void;
 }
 
 interface FullscreenElementLike extends HTMLElement {
   webkitRequestFullscreen?: () => Promise<void> | void;
+  mozRequestFullScreen?: () => Promise<void> | void;
+  msRequestFullscreen?: () => Promise<void> | void;
 }
 
 const isDocumentFullscreen = () => {
   const doc = document as FullscreenDocumentLike;
-  return Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+  return Boolean(
+    doc.fullscreenElement ||
+      doc.webkitFullscreenElement ||
+      doc.mozFullScreenElement ||
+      doc.msFullscreenElement
+  );
+};
+
+const requestAnyFullscreen = (el: FullscreenElementLike) => {
+  if (typeof el.requestFullscreen === 'function') return () => el.requestFullscreen();
+  if (typeof el.webkitRequestFullscreen === 'function') return () => el.webkitRequestFullscreen?.();
+  if (typeof el.mozRequestFullScreen === 'function') return () => el.mozRequestFullScreen?.();
+  if (typeof el.msRequestFullscreen === 'function') return () => el.msRequestFullscreen?.();
+  return null;
+};
+
+const exitAnyFullscreen = async () => {
+  const doc = document as FullscreenDocumentLike;
+  if (typeof doc.exitFullscreen === 'function') return doc.exitFullscreen();
+  if (typeof doc.webkitExitFullscreen === 'function') return doc.webkitExitFullscreen();
+  if (typeof doc.mozCancelFullScreen === 'function') return doc.mozCancelFullScreen();
+  if (typeof doc.msExitFullscreen === 'function') return doc.msExitFullscreen();
 };
 
 const TvMode: React.FC<TvModeProps> = ({
@@ -52,11 +84,14 @@ const TvMode: React.FC<TvModeProps> = ({
   countdownParts,
   formatParts,
   showFireworks,
+  onDismissFireworks,
+  performanceProfile,
   isReceiverOnly = false,
   onExit,
   t,
   theme,
 }) => {
+  const reduceBlur = Boolean(performanceProfile?.reduceBlur);
   const isDark = theme === 'dark';
   const [controlsVisible, setControlsVisible] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -96,7 +131,7 @@ const TvMode: React.FC<TvModeProps> = ({
     };
   }, []);
 
-  // Track fullscreen changes (standard + webkit for Samsung Tizen / Safari)
+  // Track fullscreen changes (standard + webkit + moz + ms across all Smart TV browsers)
   useEffect(() => {
     const onFsChange = () => {
       const active = isDocumentFullscreen();
@@ -107,10 +142,14 @@ const TvMode: React.FC<TvModeProps> = ({
     };
     document.addEventListener('fullscreenchange', onFsChange);
     document.addEventListener('webkitfullscreenchange', onFsChange);
+    document.addEventListener('mozfullscreenchange', onFsChange);
+    document.addEventListener('MSFullscreenChange', onFsChange);
     onFsChange();
     return () => {
       document.removeEventListener('fullscreenchange', onFsChange);
       document.removeEventListener('webkitfullscreenchange', onFsChange);
+      document.removeEventListener('mozfullscreenchange', onFsChange);
+      document.removeEventListener('MSFullscreenChange', onFsChange);
     };
   }, []);
 
@@ -180,15 +219,11 @@ const TvMode: React.FC<TvModeProps> = ({
   }, [isReceiverOnly]);
 
   const enterTvFullscreen = useCallback(async () => {
+    unlockAudio();
     const el = document.documentElement as FullscreenElementLike;
     setTvFsError(null);
 
-    const requestFn =
-      typeof el.requestFullscreen === 'function'
-        ? () => el.requestFullscreen()
-        : typeof el.webkitRequestFullscreen === 'function'
-          ? () => el.webkitRequestFullscreen?.()
-          : null;
+    const requestFn = requestAnyFullscreen(el);
 
     if (!requestFn) {
       setTvFsError(t.tvFullscreenUnsupported);
@@ -204,7 +239,8 @@ const TvMode: React.FC<TvModeProps> = ({
 
   const handleTvFsKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLButtonElement>) => {
-      if (e.key === 'Enter' || e.keyCode === 13) {
+      unlockAudio();
+      if (e.key === 'Enter' || e.key === ' ' || e.keyCode === 13 || e.keyCode === 32) {
         e.preventDefault();
         enterTvFullscreen();
       }
@@ -213,29 +249,31 @@ const TvMode: React.FC<TvModeProps> = ({
   );
 
   const toggleFullscreen = async () => {
+    unlockAudio();
     try {
       if (isDocumentFullscreen()) {
-        await document.exitFullscreen();
+        await exitAnyFullscreen();
       } else {
-        await document.documentElement.requestFullscreen();
+        const requestFn = requestAnyFullscreen(document.documentElement as FullscreenElementLike);
+        if (requestFn) await requestFn();
       }
     } catch {
       // Fullscreen may be blocked in some contexts
     }
   };
 
-  const arrivedCount = useMemo(() => statuses.filter((s) => s.isIn2027).length, [statuses]);
+  const arrivedCount = useMemo(() => statuses.filter((s) => s.isIn2028).length, [statuses]);
   const totalCount = statuses.length;
   const progressPercent = totalCount > 0 ? Math.min(100, Math.round((arrivedCount / totalCount) * 100)) : 0;
 
   const recentArrived = useMemo(() => {
     return statuses
-      .filter((s) => s.isIn2027)
+      .filter((s) => s.isIn2028)
       .slice(-8)
       .reverse();
   }, [statuses]);
 
-  const nextParts = nextArrival ? formatParts(nextArrival.timeTo2027) : null;
+  const nextParts = nextArrival ? formatParts(nextArrival.timeTo2028) : null;
   const nextDisplay = nextParts
     ? nextParts.days !== '00'
       ? `${nextParts.days}${t.dayShort} ${nextParts.hours}${t.hourShort} ${nextParts.minutes}${t.minuteShort} ${nextParts.seconds}s`
@@ -248,8 +286,16 @@ const TvMode: React.FC<TvModeProps> = ({
         isDark ? 'text-slate-100 bg-black' : 'text-slate-900 bg-white'
       }`}
     >
-      <Background theme={theme} />
-      {showFireworks && <Fireworks title={t.fireworksTitle} />}
+      <Background theme={theme} performanceProfile={performanceProfile} />
+      {showFireworks && (
+        <Fireworks
+          isTv
+          title={t.fireworksTitle}
+          dismissHint={t.fireworksDismissHint}
+          onDismiss={onDismissFireworks}
+          performanceProfile={performanceProfile}
+        />
+      )}
 
       {/* Top TV Broadcast Header */}
       <header className="relative z-10 flex items-center justify-between gap-2 px-4 sm:px-6 md:px-12 pt-4 sm:pt-5 md:pt-8">
@@ -272,8 +318,8 @@ const TvMode: React.FC<TvModeProps> = ({
         <div className="flex items-center gap-2 sm:gap-3 md:gap-4 shrink-0">
           {localStatus && (
             <div
-              className={`hidden sm:flex items-center gap-2.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full border backdrop-blur-xl ${
-                isDark ? 'bg-white/5 border-white/10 text-slate-200' : 'bg-white/80 border-slate-200 text-slate-800'
+              className={`hidden sm:flex items-center gap-2.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full border ${reduceBlur ? '' : 'backdrop-blur-xl'} ${
+                isDark ? `${reduceBlur ? 'bg-slate-900/80' : 'bg-white/5'} border-white/10 text-slate-200` : 'bg-white/90 border-slate-200 text-slate-800'
               }`}
             >
               <Clock size={16} className="text-blue-400 shrink-0" />
@@ -290,7 +336,7 @@ const TvMode: React.FC<TvModeProps> = ({
             >
               <button
                 onClick={toggleFullscreen}
-                className={`p-2.5 rounded-xl border backdrop-blur-xl transition-colors ${
+                className={`p-2.5 rounded-xl border ${reduceBlur ? '' : 'backdrop-blur-xl'} transition-colors ${
                   isDark
                     ? 'bg-white/10 border-white/10 text-white hover:bg-white/20'
                     : 'bg-white border-slate-200 text-slate-900 hover:bg-slate-100 shadow-sm'
@@ -302,7 +348,7 @@ const TvMode: React.FC<TvModeProps> = ({
               </button>
               <button
                 onClick={onExit}
-                className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl border backdrop-blur-xl text-sm font-semibold transition-colors ${
+                className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl border ${reduceBlur ? '' : 'backdrop-blur-xl'} text-sm font-semibold transition-colors ${
                   isDark
                     ? 'bg-white/10 border-white/10 text-white hover:bg-white/20'
                     : 'bg-white border-slate-200 text-slate-900 hover:bg-slate-100 shadow-sm'
@@ -326,13 +372,13 @@ const TvMode: React.FC<TvModeProps> = ({
         >
           <p
             className={`text-[11px] sm:text-sm md:text-lg font-bold uppercase tracking-[0.18em] sm:tracking-[0.25em] mb-3 sm:mb-4 md:mb-6 ${
-              localStatus?.isIn2027 ? 'text-emerald-400' : isDark ? 'text-blue-300' : 'text-blue-600'
+              localStatus?.isIn2028 ? 'text-emerald-400' : isDark ? 'text-blue-300' : 'text-blue-600'
             }`}
           >
-            {localStatus?.isIn2027 ? t.welcome : t.tvLocalCountdown}
+            {localStatus?.isIn2028 ? t.welcome : t.tvLocalCountdown}
           </p>
 
-          {localStatus?.isIn2027 ? (
+          {localStatus?.isIn2028 ? (
             <div className="py-4 md:py-8">
               <p className="text-[clamp(2.75rem,11vw,9.5rem)] font-black tracking-tighter bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-300 animate-pop leading-none break-words">
                 {t.happyNewYear}
@@ -348,14 +394,14 @@ const TvMode: React.FC<TvModeProps> = ({
               ].map((item) => (
                 <div
                   key={item.key}
-                  className={`relative overflow-hidden min-w-0 rounded-2xl sm:rounded-3xl border backdrop-blur-2xl py-4 sm:py-7 md:py-10 px-2 sm:px-3 shadow-2xl ${
+                  className={`relative overflow-hidden min-w-0 rounded-2xl sm:rounded-3xl border ${reduceBlur ? '' : 'backdrop-blur-2xl'} py-4 sm:py-7 md:py-10 px-2 sm:px-3 shadow-2xl ${
                     item.gold
                       ? isDark
-                        ? 'bg-gradient-to-b from-slate-900/50 to-amber-900/25 border-amber-500/30 shadow-amber-900/20'
-                        : 'bg-white/90 border-amber-300 shadow-amber-200/50'
+                        ? `${reduceBlur ? 'bg-slate-900/90' : 'bg-gradient-to-b from-slate-900/50 to-amber-900/25'} border-amber-500/30 shadow-amber-900/20`
+                        : 'bg-white/95 border-amber-300 shadow-amber-200/50'
                       : isDark
-                        ? 'bg-slate-900/45 border-white/15 shadow-black/40'
-                        : 'bg-white/85 border-slate-200 shadow-slate-300/40'
+                        ? `${reduceBlur ? 'bg-slate-900/85' : 'bg-slate-900/45'} border-white/15 shadow-black/40`
+                        : 'bg-white/95 border-slate-200 shadow-slate-300/40'
                   }`}
                 >
                   {item.gold && <div className="absolute inset-0 bg-amber-500/5 pointer-events-none" />}
@@ -386,10 +432,10 @@ const TvMode: React.FC<TvModeProps> = ({
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 md:gap-6">
           {/* Next Country Card */}
           <div
-            className={`lg:col-span-7 min-w-0 rounded-2xl sm:rounded-3xl border backdrop-blur-2xl p-4 sm:p-5 md:p-6 shadow-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 ${
+            className={`lg:col-span-7 min-w-0 rounded-2xl sm:rounded-3xl border ${reduceBlur ? '' : 'backdrop-blur-2xl'} p-4 sm:p-5 md:p-6 shadow-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 ${
               isDark
-                ? 'bg-blue-950/35 border-blue-400/25'
-                : 'bg-white/90 border-blue-200'
+                ? `${reduceBlur ? 'bg-blue-950/80' : 'bg-blue-950/35'} border-blue-400/25`
+                : 'bg-white/95 border-blue-200'
             }`}
           >
             {nextArrival ? (
@@ -435,10 +481,10 @@ const TvMode: React.FC<TvModeProps> = ({
 
           {/* Global Progress Card */}
           <div
-            className={`lg:col-span-5 min-w-0 rounded-2xl sm:rounded-3xl border backdrop-blur-2xl p-4 sm:p-5 md:p-6 shadow-2xl flex flex-col justify-between gap-3 ${
+            className={`lg:col-span-5 min-w-0 rounded-2xl sm:rounded-3xl border ${reduceBlur ? '' : 'backdrop-blur-2xl'} p-4 sm:p-5 md:p-6 shadow-2xl flex flex-col justify-between gap-3 ${
               isDark
-                ? 'bg-slate-900/45 border-white/10'
-                : 'bg-white/90 border-slate-200'
+                ? `${reduceBlur ? 'bg-slate-900/85' : 'bg-slate-900/45'} border-white/10`
+                : 'bg-white/95 border-slate-200'
             }`}
           >
             <div className="flex items-center justify-between gap-2 sm:gap-3 min-w-0">

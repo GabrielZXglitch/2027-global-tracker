@@ -12,10 +12,11 @@ interface TimeCardProps {
   variant?: 'grid' | 'list';
   t: AppTranslations;
   theme: 'dark' | 'light';
+  reduceBlur?: boolean;
 }
 
-const formatRemainingCompact = (ms: number, dayLabel: string, in2027Label: string) => {
-  if (ms <= 0) return in2027Label;
+const formatRemainingCompact = (ms: number, dayLabel: string, in2028Label: string) => {
+  if (ms <= 0) return in2028Label;
   const seconds = Math.floor((ms / 1000) % 60);
   const minutes = Math.floor((ms / (1000 * 60)) % 60);
   const hours = Math.floor((ms / (1000 * 60 * 60)) % 24);
@@ -27,7 +28,7 @@ const formatRemainingCompact = (ms: number, dayLabel: string, in2027Label: strin
   return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
 };
 
-const TimeCard: React.FC<TimeCardProps> = ({ status, onClick, isSelected, isNext, variant = 'grid', t, theme }) => {
+const TimeCard: React.FC<TimeCardProps> = ({ status, onClick, isSelected, isNext, variant = 'grid', t, theme, reduceBlur = false }) => {
   const timeMatch = status.localTime.match(/\d{2}:\d{2}:\d{2}/);
   const timePart = timeMatch ? timeMatch[0] : status.localTime.split(',').pop()?.trim() || '';
 
@@ -36,7 +37,7 @@ const TimeCard: React.FC<TimeCardProps> = ({ status, onClick, isSelected, isNext
   if (datePart.startsWith(',')) datePart = datePart.slice(1).trim();
 
   const isList = variant === 'list';
-  const remainingText = formatRemainingCompact(status.timeTo2027, t.dayShort, t.in2027);
+  const remainingText = formatRemainingCompact(status.timeTo2028, t.dayShort, t.in2028);
   const isDark = theme === 'dark';
 
   const handleCalendarClick = (e: React.MouseEvent) => {
@@ -58,12 +59,12 @@ const TimeCard: React.FC<TimeCardProps> = ({ status, onClick, isSelected, isNext
         animate={{ opacity: 1, y: 0 }}
         whileHover={{ scale: 1.02 }}
         onClick={() => onClick(status.country)}
-        className={`relative overflow-hidden cursor-pointer transition-all duration-300 p-2.5 sm:p-3 rounded-lg border flex items-center justify-between gap-2 sm:gap-4 backdrop-blur-xl hover:shadow-lg ${
-          status.isIn2027
-            ? (isDark ? 'bg-emerald-950/30 border-emerald-500/30 hover:bg-emerald-900/40' : 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100')
+        className={`relative overflow-hidden cursor-pointer transition-all duration-300 p-2.5 sm:p-3 rounded-lg border flex items-center justify-between gap-2 sm:gap-4 ${reduceBlur ? '' : 'backdrop-blur-xl'} hover:shadow-lg ${
+          status.isIn2028
+            ? (isDark ? 'bg-emerald-950/45 border-emerald-500/30 hover:bg-emerald-900/50' : 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100')
             : (isNext
-                ? (isDark ? 'bg-blue-900/30 border-blue-400/60 ring-1 ring-blue-500/50 shadow-[0_0_20px_rgba(59,130,246,0.25)]' : 'bg-white border-blue-300 ring-1 ring-blue-200 shadow-sm')
-                : (isDark ? 'bg-slate-900/30 border-white/5 hover:border-white/20 hover:bg-slate-800/40' : 'bg-white border-slate-200 hover:border-blue-300 shadow-sm')
+                ? (isDark ? 'bg-blue-900/45 border-blue-400/60 ring-1 ring-blue-500/50 shadow-[0_0_20px_rgba(59,130,246,0.25)]' : 'bg-white border-blue-300 ring-1 ring-blue-200 shadow-sm')
+                : (isDark ? `${reduceBlur ? 'bg-slate-900/75' : 'bg-slate-900/30'} border-white/5 hover:border-white/20 hover:bg-slate-800/55` : 'bg-white border-slate-200 hover:border-blue-300 shadow-sm')
               )
         } ${isSelected ? 'ring-2 ring-blue-500' : ''} group`}
       >
@@ -86,7 +87,7 @@ const TimeCard: React.FC<TimeCardProps> = ({ status, onClick, isSelected, isNext
                   {t.nextBadge}
                 </span>
               )}
-              {status.isIn2027 ? (
+              {status.isIn2028 ? (
                 <CheckCircle2 className="shrink-0 text-emerald-500 w-3.5 h-3.5 sm:w-4 sm:h-4 animate-pulse md:hidden" />
               ) : (
                 <Timer className={`shrink-0 w-3.5 h-3.5 sm:w-4 sm:h-4 md:hidden ${isNext ? 'text-blue-400' : 'text-blue-500'}`} />
@@ -148,16 +149,16 @@ const TimeCard: React.FC<TimeCardProps> = ({ status, onClick, isSelected, isNext
 
           <div className="text-right min-w-[68px] sm:min-w-[80px] shrink-0">
             <div className="flex items-center justify-end gap-1.5 sm:gap-2 mb-0.5">
-              <span className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider truncate ${status.isIn2027 ? 'text-emerald-500' : 'text-slate-500'}`}>
-                {status.isIn2027 ? t.cardLive : t.cardToGo}
+              <span className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider truncate ${status.isIn2028 ? 'text-emerald-500' : 'text-slate-500'}`}>
+                {status.isIn2028 ? t.cardLive : t.cardToGo}
               </span>
-              {status.isIn2027 ? (
+              {status.isIn2028 ? (
                 <CheckCircle2 className="text-emerald-500 w-3 h-3 hidden md:block shrink-0" />
               ) : (
                 <Timer className={`w-3 h-3 hidden md:block shrink-0 ${isNext ? 'text-blue-400' : 'text-blue-500'}`} />
               )}
             </div>
-            <p key={remainingText} className={`text-xs sm:text-sm font-mono font-bold tracking-tight tabular-nums animate-slide-up whitespace-nowrap ${status.isIn2027 ? 'text-emerald-500' : (isNext ? 'text-blue-400' : 'text-blue-500')}`}>
+            <p key={remainingText} className={`text-xs sm:text-sm font-mono font-bold tracking-tight tabular-nums animate-slide-up whitespace-nowrap ${status.isIn2028 ? 'text-emerald-500' : (isNext ? 'text-blue-400' : 'text-blue-500')}`}>
               {remainingText}
             </p>
           </div>
@@ -173,12 +174,12 @@ const TimeCard: React.FC<TimeCardProps> = ({ status, onClick, isSelected, isNext
       animate={{ opacity: 1, scale: 1 }}
       whileHover={{ scale: 1.02 }}
       onClick={() => onClick(status.country)}
-      className={`relative overflow-hidden cursor-pointer transition-all duration-300 p-3 sm:p-4 rounded-xl border backdrop-blur-xl hover:shadow-xl ${
-        status.isIn2027
-          ? (isDark ? 'bg-emerald-950/30 border-emerald-500/40 hover:bg-emerald-900/40 shadow-[0_4px_20px_rgba(16,185,129,0.1)]' : 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100 shadow-sm')
+      className={`relative overflow-hidden cursor-pointer transition-all duration-300 p-3 sm:p-4 rounded-xl border ${reduceBlur ? '' : 'backdrop-blur-xl'} hover:shadow-xl ${
+        status.isIn2028
+          ? (isDark ? 'bg-emerald-950/45 border-emerald-500/40 hover:bg-emerald-900/50 shadow-[0_4px_20px_rgba(16,185,129,0.1)]' : 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100 shadow-sm')
           : (isNext
-              ? (isDark ? 'bg-blue-900/30 border-blue-400 ring-1 ring-blue-500/50 shadow-[0_0_20px_rgba(59,130,246,0.25)] hover:bg-blue-900/40' : 'bg-white border-blue-300 ring-1 ring-blue-200 shadow-sm hover:bg-slate-50')
-              : (isDark ? 'bg-slate-900/30 border-white/5 hover:border-white/20 hover:bg-slate-800/40 shadow-[0_4px_20px_rgba(0,0,0,0.2)]' : 'bg-white border-slate-200 hover:border-blue-300 shadow-sm hover:bg-slate-50')
+              ? (isDark ? 'bg-blue-900/45 border-blue-400 ring-1 ring-blue-500/50 shadow-[0_0_20px_rgba(59,130,246,0.25)] hover:bg-blue-900/55' : 'bg-white border-blue-300 ring-1 ring-blue-200 shadow-sm hover:bg-slate-50')
+              : (isDark ? `${reduceBlur ? 'bg-slate-900/75' : 'bg-slate-900/30'} border-white/5 hover:border-white/20 hover:bg-slate-800/55 shadow-[0_4px_20px_rgba(0,0,0,0.2)]` : 'bg-white border-slate-200 hover:border-blue-300 shadow-sm hover:bg-slate-50')
             )
       } ${isSelected ? 'ring-2 ring-blue-500' : ''} group`}
     >
@@ -222,7 +223,7 @@ const TimeCard: React.FC<TimeCardProps> = ({ status, onClick, isSelected, isNext
             <Info size={16} />
           </button>
 
-          {status.isIn2027 ? (
+          {status.isIn2028 ? (
             <CheckCircle2 className="text-emerald-500 w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0 animate-pulse ml-0.5 sm:ml-1" />
           ) : (
             <Timer className={`w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0 ml-0.5 sm:ml-1 ${isNext ? 'text-blue-400 animate-pulse' : 'text-blue-500'}`} />
@@ -251,16 +252,16 @@ const TimeCard: React.FC<TimeCardProps> = ({ status, onClick, isSelected, isNext
         </div>
 
         <div className="flex flex-col justify-center text-right min-w-0">
-          <p className={`text-[10px] uppercase tracking-wider font-bold mb-0.5 truncate ${status.isIn2027 ? 'text-emerald-500' : 'text-slate-500'}`}>
-            {status.isIn2027 ? t.cardStatus : t.cardCountdown}
+          <p className={`text-[10px] uppercase tracking-wider font-bold mb-0.5 truncate ${status.isIn2028 ? 'text-emerald-500' : 'text-slate-500'}`}>
+            {status.isIn2028 ? t.cardStatus : t.cardCountdown}
           </p>
-          <p key={remainingText} className={`text-xs sm:text-sm font-mono font-bold tracking-tight tabular-nums animate-slide-up truncate ${status.isIn2027 ? 'text-emerald-500' : (isNext ? 'text-blue-400' : 'text-blue-500')}`}>
+          <p key={remainingText} className={`text-xs sm:text-sm font-mono font-bold tracking-tight tabular-nums animate-slide-up truncate ${status.isIn2028 ? 'text-emerald-500' : (isNext ? 'text-blue-400' : 'text-blue-500')}`}>
             {remainingText}
           </p>
         </div>
       </div>
 
-      <div className={`absolute -bottom-6 -right-6 w-20 h-20 rounded-full opacity-5 blur-xl transition-opacity duration-500 group-hover:opacity-10 ${status.isIn2027 ? 'bg-emerald-500' : 'bg-blue-500'}`}></div>
+      <div className={`absolute -bottom-6 -right-6 w-20 h-20 rounded-full opacity-5 blur-xl transition-opacity duration-500 group-hover:opacity-10 ${status.isIn2028 ? 'bg-emerald-500' : 'bg-blue-500'}`}></div>
     </motion.div>
   );
 };
