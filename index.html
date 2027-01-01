@@ -86,6 +86,13 @@
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
+
+    /* Hide cursor in ?tv=1 fullscreen mode after inactivity */
+    html.tv-hide-cursor,
+    html.tv-hide-cursor body,
+    html.tv-hide-cursor * {
+      cursor: none !important;
+    }
   </style>
 </head>
 <body>

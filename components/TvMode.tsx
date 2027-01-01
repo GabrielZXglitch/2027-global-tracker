@@ -123,6 +123,35 @@ const TvMode: React.FC<TvModeProps> = ({
     return () => window.clearTimeout(focusTimer);
   }, [isReceiverOnly, isFullscreen]);
 
+  // Hide cursor after 3s of inactivity ONLY when ?tv=1 is in fullscreen mode
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!isReceiverOnly || !isFullscreen) {
+      root.classList.remove('tv-hide-cursor');
+      return;
+    }
+
+    let timeoutId: number;
+    const scheduleHide = () => {
+      root.classList.remove('tv-hide-cursor');
+      window.clearTimeout(timeoutId);
+      timeoutId = window.setTimeout(() => {
+        root.classList.add('tv-hide-cursor');
+      }, 3000);
+    };
+
+    scheduleHide();
+    window.addEventListener('mousemove', scheduleHide, { passive: true });
+    window.addEventListener('keydown', scheduleHide, { passive: true });
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      window.removeEventListener('mousemove', scheduleHide);
+      window.removeEventListener('keydown', scheduleHide);
+      root.classList.remove('tv-hide-cursor');
+    };
+  }, [isReceiverOnly, isFullscreen]);
+
   // Auto-hide controls after inactivity for a clean broadcast look on TV
   useEffect(() => {
     if (isReceiverOnly) {
