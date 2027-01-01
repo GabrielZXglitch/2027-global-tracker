@@ -1,6 +1,6 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { motion } from 'motion/react';
-import { Globe, Timer, Clock, Minimize2, Maximize2, X, CheckCircle2, Tv } from 'lucide-react';
+import { Globe, Timer, Clock, Minimize2, Maximize2, X, CheckCircle2, Tv, AlertCircle } from 'lucide-react';
 import { TransitionStatus, AppTranslations } from '../types';
 import Background from './Background';
 import Fireworks from './Fireworks';
@@ -32,6 +32,19 @@ interface WakeLockSentinelLike {
   release: () => Promise<void>;
 }
 
+interface FullscreenDocumentLike extends Document {
+  webkitFullscreenElement?: Element | null;
+}
+
+interface FullscreenElementLike extends HTMLElement {
+  webkitRequestFullscreen?: () => Promise<void> | void;
+}
+
+const isDocumentFullscreen = () => {
+  const doc = document as FullscreenDocumentLike;
+  return Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+};
+
 const TvMode: React.FC<TvModeProps> = ({
   localStatus,
   statuses,
@@ -47,6 +60,8 @@ const TvMode: React.FC<TvModeProps> = ({
   const isDark = theme === 'dark';
   const [controlsVisible, setControlsVisible] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [tvFsError, setTvFsError] = useState<string | null>(null);
+  const tvFsButtonRef = useRef<HTMLButtonElement | null>(null);
 
   // Keep the screen awake while TV mode is active (when supported by browser)
   useEffect(() => {
@@ -81,15 +96,32 @@ const TvMode: React.FC<TvModeProps> = ({
     };
   }, []);
 
-  // Track fullscreen changes
+  // Track fullscreen changes (standard + webkit for Samsung Tizen / Safari)
   useEffect(() => {
     const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      const active = isDocumentFullscreen();
+      setIsFullscreen(active);
+      if (active) {
+        setTvFsError(null);
+      }
     };
     document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
     onFsChange();
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
+    };
   }, []);
+
+  // Auto-focus the TV Fullscreen button on open and whenever exiting fullscreen (?tv=1 only)
+  useEffect(() => {
+    if (!isReceiverOnly || isFullscreen) return;
+    const focusTimer = window.setTimeout(() => {
+      tvFsButtonRef.current?.focus();
+    }, 50);
+    return () => window.clearTimeout(focusTimer);
+  }, [isReceiverOnly, isFullscreen]);
 
   // Auto-hide controls after inactivity for a clean broadcast look on TV
   useEffect(() => {
@@ -118,9 +150,42 @@ const TvMode: React.FC<TvModeProps> = ({
     };
   }, [isReceiverOnly]);
 
+  const enterTvFullscreen = useCallback(async () => {
+    const el = document.documentElement as FullscreenElementLike;
+    setTvFsError(null);
+
+    const requestFn =
+      typeof el.requestFullscreen === 'function'
+        ? () => el.requestFullscreen()
+        : typeof el.webkitRequestFullscreen === 'function'
+          ? () => el.webkitRequestFullscreen?.()
+          : null;
+
+    if (!requestFn) {
+      setTvFsError(t.tvFullscreenUnsupported);
+      return;
+    }
+
+    try {
+      await requestFn();
+    } catch {
+      setTvFsError(t.tvFullscreenBlocked);
+    }
+  }, [t.tvFullscreenUnsupported, t.tvFullscreenBlocked]);
+
+  const handleTvFsKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLButtonElement>) => {
+      if (e.key === 'Enter' || e.keyCode === 13) {
+        e.preventDefault();
+        enterTvFullscreen();
+      }
+    },
+    [enterTvFullscreen]
+  );
+
   const toggleFullscreen = async () => {
     try {
-      if (document.fullscreenElement) {
+      if (isDocumentFullscreen()) {
         await document.exitFullscreen();
       } else {
         await document.documentElement.requestFullscreen();
@@ -383,6 +448,36 @@ const TvMode: React.FC<TvModeProps> = ({
             )}
           </div>
         </div>
+
+        {/* Large remote-friendly Fullscreen button ONLY in ?tv=1 mode, hidden while fullscreen */}
+        {isReceiverOnly && !isFullscreen && (
+          <div className="max-w-7xl mx-auto mt-3 sm:mt-4 flex justify-end">
+            <button
+              ref={tvFsButtonRef}
+              type="button"
+              tabIndex={0}
+              onClick={enterTvFullscreen}
+              onKeyDown={handleTvFsKeyDown}
+              aria-label={tvFsError || t.tvModeFullscreen}
+              className={`inline-flex items-center gap-3 px-7 py-4 sm:px-9 sm:py-4 rounded-2xl border-2 font-black text-base sm:text-xl tracking-wide shadow-2xl transition-all duration-200 cursor-pointer max-w-full focus:outline-none focus:ring-4 focus:ring-offset-4 focus:scale-105 ${
+                tvFsError
+                  ? isDark
+                    ? 'bg-amber-500/20 border-amber-400 text-amber-200 focus:ring-amber-400 focus:ring-offset-black'
+                    : 'bg-amber-50 border-amber-500 text-amber-900 focus:ring-amber-500 focus:ring-offset-white'
+                  : isDark
+                    ? 'bg-blue-600 hover:bg-blue-500 border-blue-300/60 text-white shadow-blue-900/50 focus:ring-blue-300 focus:ring-offset-black'
+                    : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-white shadow-slate-400/50 focus:ring-blue-500 focus:ring-offset-white'
+              }`}
+            >
+              {tvFsError ? (
+                <AlertCircle size={24} className="shrink-0" />
+              ) : (
+                <Maximize2 size={24} className="shrink-0" />
+              )}
+              <span className="truncate">{tvFsError || t.tvModeFullscreen}</span>
+            </button>
+          </div>
+        )}
       </footer>
     </div>
   );

@@ -140,6 +140,8 @@ export interface AppTranslations {
   castGuideTvBrowser: string;
   tvModeExit: string;
   tvModeFullscreen: string;
+  tvFullscreenUnsupported: string;
+  tvFullscreenBlocked: string;
   tvRecentlyArrived: string;
   tvLocalCountdown: string;
   tvProgressLabel: string;
