@@ -129,9 +129,15 @@ export interface AppTranslations {
   castNoDevicesFound: string;
   castNotSupportedNote: string;
   castErrorMsg: string;
+  castErrorNoScreens: string;
+  castErrorBlocked: string;
+  castErrorUnsupported: string;
+  castCopyTvLink: string;
+  castCopiedTvLink: string;
   castGuideChromecast: string;
   castGuideMiracast: string;
   castGuideAirplay: string;
+  castGuideTvBrowser: string;
   tvModeExit: string;
   tvModeFullscreen: string;
   tvRecentlyArrived: string;

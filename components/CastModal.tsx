@@ -1,5 +1,5 @@
 import React from 'react';
-import { Tv, Cast, Maximize2, X, StopCircle, MonitorSmartphone, Radio, Smartphone, CheckCircle2, Loader2 } from 'lucide-react';
+import { Tv, Cast, Maximize2, X, StopCircle, MonitorSmartphone, Radio, Smartphone, CheckCircle2, Loader2, Link2, Check, Globe } from 'lucide-react';
 import { AppTranslations } from '../types';
 
 export type CastAvailability = 'checking' | 'available' | 'unavailable' | 'unsupported';
@@ -12,9 +12,11 @@ interface CastModalProps {
   isCasting: boolean;
   isConnecting: boolean;
   castError: string | null;
+  castLinkCopied: boolean;
   onStartCast: () => void;
   onStopCast: () => void;
   onOpenFullscreenTv: () => void;
+  onCopyTvLink: () => void;
   t: AppTranslations;
   theme: 'dark' | 'light';
 }
@@ -27,9 +29,11 @@ const CastModal: React.FC<CastModalProps> = ({
   isCasting,
   isConnecting,
   castError,
+  castLinkCopied,
   onStartCast,
   onStopCast,
   onOpenFullscreenTv,
+  onCopyTvLink,
   t,
   theme,
 }) => {
@@ -101,7 +105,7 @@ const CastModal: React.FC<CastModalProps> = ({
           </div>
         )}
 
-        <div className="space-y-3 mt-4">
+        <div className="space-y-2.5 mt-4">
           {isCasting ? (
             <button
               onClick={onStopCast}
@@ -111,32 +115,73 @@ const CastModal: React.FC<CastModalProps> = ({
               <span>{t.castStopBtn}</span>
             </button>
           ) : (
-            <button
-              onClick={onStartCast}
-              disabled={!castSupported || isConnecting}
-              className={`w-full py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-lg transition-colors ${
-                castSupported
-                  ? 'bg-blue-600 hover:bg-blue-500 text-white'
-                  : isDark
-                    ? 'bg-white/5 text-slate-500 border border-white/10 cursor-not-allowed'
-                    : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
-              }`}
-            >
-              <Cast size={18} className="shrink-0" />
-              <span className="truncate">{isConnecting ? t.castConnecting : t.castDirectBtn}</span>
-            </button>
+            <>
+              {castAvailability === 'available' ? (
+                <>
+                  <button
+                    onClick={onStartCast}
+                    disabled={!castSupported || isConnecting}
+                    className="w-full py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-lg transition-colors bg-blue-600 hover:bg-blue-500 text-white"
+                  >
+                    <Cast size={18} className="shrink-0" />
+                    <span className="truncate">{isConnecting ? t.castConnecting : t.castDirectBtn}</span>
+                  </button>
+                  <button
+                    onClick={onOpenFullscreenTv}
+                    className={`w-full py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 border transition-colors ${
+                      isDark
+                        ? 'bg-white/10 hover:bg-white/15 border-white/15 text-white'
+                        : 'bg-slate-900 hover:bg-slate-800 border-slate-900 text-white'
+                    }`}
+                  >
+                    <Maximize2 size={18} className="shrink-0" />
+                    <span>{t.castMirrorBtn}</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    onClick={onOpenFullscreenTv}
+                    className="w-full py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 text-white shadow-lg transition-colors"
+                  >
+                    <Maximize2 size={18} className="shrink-0" />
+                    <span>{t.castMirrorBtn}</span>
+                  </button>
+                  <button
+                    onClick={onStartCast}
+                    disabled={!castSupported || isConnecting}
+                    className={`w-full py-2.5 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 border transition-colors ${
+                      castSupported
+                        ? isDark
+                          ? 'bg-white/5 hover:bg-white/10 border-white/15 text-slate-200'
+                          : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-800'
+                        : isDark
+                          ? 'bg-white/5 text-slate-500 border-white/10 cursor-not-allowed'
+                          : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                    }`}
+                  >
+                    <Cast size={17} className="shrink-0" />
+                    <span className="truncate">{isConnecting ? t.castConnecting : t.castDirectBtn}</span>
+                  </button>
+                </>
+              )}
+            </>
           )}
 
           <button
-            onClick={onOpenFullscreenTv}
-            className={`w-full py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 border transition-colors ${
-              isDark
-                ? 'bg-white/10 hover:bg-white/15 border-white/15 text-white'
-                : 'bg-slate-900 hover:bg-slate-800 border-slate-900 text-white'
+            onClick={onCopyTvLink}
+            className={`w-full py-2.5 px-4 rounded-xl font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 border transition-colors ${
+              castLinkCopied
+                ? isDark
+                  ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-300'
+                  : 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                : isDark
+                  ? 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-200'
+                  : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
             }`}
           >
-            <Maximize2 size={18} className="shrink-0" />
-            <span>{t.castMirrorBtn}</span>
+            {castLinkCopied ? <Check size={16} className="shrink-0" /> : <Link2 size={16} className="shrink-0" />}
+            <span>{castLinkCopied ? t.castCopiedTvLink : t.castCopyTvLink}</span>
           </button>
 
           {!castSupported && (
@@ -146,7 +191,7 @@ const CastModal: React.FC<CastModalProps> = ({
           )}
 
           {castError && (
-            <p className={`text-xs leading-relaxed rounded-xl p-3 border ${isDark ? 'bg-rose-950/40 border-rose-500/30 text-rose-300' : 'bg-rose-50 border-rose-200 text-rose-700'}`}>
+            <p className={`text-xs leading-relaxed rounded-xl p-3 border ${isDark ? 'bg-amber-950/40 border-amber-500/30 text-amber-200' : 'bg-amber-50 border-amber-200 text-amber-800'}`}>
               {castError}
             </p>
           )}
@@ -154,8 +199,8 @@ const CastModal: React.FC<CastModalProps> = ({
 
         <div className={`mt-5 pt-4 border-t space-y-2.5 text-xs ${isDark ? 'border-white/10 text-slate-300' : 'border-slate-200 text-slate-600'}`}>
           <div className="flex items-start gap-2.5">
-            <Radio size={14} className="text-blue-500 mt-0.5 shrink-0" />
-            <span>{t.castGuideChromecast}</span>
+            <Globe size={14} className="text-sky-400 mt-0.5 shrink-0" />
+            <span>{t.castGuideTvBrowser}</span>
           </div>
           <div className="flex items-start gap-2.5">
             <MonitorSmartphone size={14} className="text-emerald-500 mt-0.5 shrink-0" />
@@ -164,6 +209,10 @@ const CastModal: React.FC<CastModalProps> = ({
           <div className="flex items-start gap-2.5">
             <Smartphone size={14} className="text-amber-500 mt-0.5 shrink-0" />
             <span>{t.castGuideAirplay}</span>
+          </div>
+          <div className="flex items-start gap-2.5">
+            <Radio size={14} className="text-blue-500 mt-0.5 shrink-0" />
+            <span>{t.castGuideChromecast}</span>
           </div>
         </div>
       </div>

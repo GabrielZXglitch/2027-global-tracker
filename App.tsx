@@ -108,7 +108,10 @@ const App: React.FC = () => {
   const [isCasting, setIsCasting] = useState(false);
   const [isCastConnecting, setIsCastConnecting] = useState(false);
   const [castError, setCastError] = useState<string | null>(null);
+  const [castLinkCopied, setCastLinkCopied] = useState(false);
   const presentationConnRef = useRef<PresentationConnectionLike | null>(null);
+  const presentationReqRef = useRef<{ url: string; request: PresentationRequestLike } | null>(null);
+  const castCopyTimerRef = useRef<number | null>(null);
   const castSupported = useMemo(() => {
     return typeof window !== 'undefined' && typeof (window as WindowWithPresentation).PresentationRequest === 'function';
   }, []);
@@ -209,6 +212,23 @@ const App: React.FC = () => {
       .catch(() => {});
   }, []);
 
+  const buildTvUrl = useCallback(() => {
+    const castUrl = new URL(window.location.pathname, window.location.origin);
+    castUrl.searchParams.set('tv', '1');
+    castUrl.searchParams.set('lang', language);
+    castUrl.searchParams.set('theme', theme);
+    return castUrl.toString();
+  }, [language, theme]);
+
+  // Clean up clipboard feedback timer on unmount
+  useEffect(() => {
+    return () => {
+      if (castCopyTimerRef.current !== null) {
+        window.clearTimeout(castCopyTimerRef.current);
+      }
+    };
+  }, []);
+
   // Probe real Wi-Fi TV availability via Presentation API when CastModal opens
   useEffect(() => {
     if (!castModalOpen) return;
@@ -228,11 +248,12 @@ const App: React.FC = () => {
 
     setCastAvailability('checking');
     try {
-      const castUrl = new URL(window.location.href);
-      castUrl.searchParams.set('tv', '1');
-      castUrl.searchParams.set('lang', language);
-      castUrl.searchParams.set('theme', theme);
-      const request = new PresentationRequestAPI([castUrl.toString()]);
+      const targetUrl = buildTvUrl();
+      const request =
+        presentationReqRef.current && presentationReqRef.current.url === targetUrl
+          ? presentationReqRef.current.request
+          : new PresentationRequestAPI([targetUrl]);
+      presentationReqRef.current = { url: targetUrl, request };
 
       if (typeof request.getAvailability === 'function') {
         request
@@ -254,6 +275,7 @@ const App: React.FC = () => {
         setCastAvailability('unavailable');
       }
     } catch {
+      presentationReqRef.current = null;
       setCastAvailability('unavailable');
     }
 
@@ -263,7 +285,7 @@ const App: React.FC = () => {
         availabilityRef.onchange = null;
       }
     };
-  }, [castModalOpen, castSupported, language, theme]);
+  }, [castModalOpen, castSupported, buildTvUrl]);
 
   // Initialize audio context on first user interaction to unlock audio
   useEffect(() => {
@@ -492,7 +514,7 @@ const App: React.FC = () => {
   const handleStartCast = useCallback(async () => {
     const PresentationRequestAPI = (window as WindowWithPresentation).PresentationRequest;
     if (!PresentationRequestAPI) {
-      setCastError(t.castNotSupportedNote);
+      setCastError(t.castErrorUnsupported);
       return;
     }
 
@@ -500,11 +522,13 @@ const App: React.FC = () => {
     setIsCastConnecting(true);
 
     try {
-      const castUrl = new URL(window.location.href);
-      castUrl.searchParams.set('tv', '1');
-      castUrl.searchParams.set('lang', language);
-      castUrl.searchParams.set('theme', theme);
-      const request = new PresentationRequestAPI([castUrl.toString()]);
+      const targetUrl = buildTvUrl();
+      const request =
+        presentationReqRef.current && presentationReqRef.current.url === targetUrl
+          ? presentationReqRef.current.request
+          : new PresentationRequestAPI([targetUrl]);
+      presentationReqRef.current = { url: targetUrl, request };
+
       const connection = await request.start();
 
       presentationConnRef.current = connection;
@@ -522,14 +546,78 @@ const App: React.FC = () => {
       connection.onterminate = handleDisconnect;
     } catch (err) {
       const errName = (err as { name?: string })?.name;
-      // Ignore silent user cancel in the browser device picker
-      if (errName !== 'AbortError' && errName !== 'NotAllowedError') {
-        setCastError(t.castErrorMsg);
+      if (errName === 'AbortError') {
+        // User closed the browser TV picker silently
+        return;
       }
+      if (errName === 'NotFoundError') {
+        setCastAvailability('unavailable');
+        setCastError(t.castErrorNoScreens);
+        return;
+      }
+      if (errName === 'SecurityError' || errName === 'InvalidAccessError') {
+        setCastError(t.castErrorBlocked);
+        return;
+      }
+      if (errName === 'NotSupportedError') {
+        setCastError(t.castErrorUnsupported);
+        return;
+      }
+      if (errName === 'NotAllowedError') {
+        return;
+      }
+      setCastError(t.castErrorMsg);
     } finally {
       setIsCastConnecting(false);
     }
-  }, [language, theme, t.castErrorMsg, t.castNotSupportedNote]);
+  }, [
+    buildTvUrl,
+    t.castErrorMsg,
+    t.castErrorNoScreens,
+    t.castErrorBlocked,
+    t.castErrorUnsupported,
+  ]);
+
+  const handleCopyTvLink = useCallback(async () => {
+    const tvUrl = buildTvUrl();
+    let copied = false;
+
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(tvUrl);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+
+    if (!copied) {
+      try {
+        const textArea = document.createElement('textarea');
+        textArea.value = tvUrl;
+        textArea.style.position = 'fixed';
+        textArea.style.opacity = '0';
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(textArea);
+      } catch {
+        copied = false;
+      }
+    }
+
+    if (copied) {
+      setCastLinkCopied(true);
+      if (castCopyTimerRef.current !== null) {
+        window.clearTimeout(castCopyTimerRef.current);
+      }
+      castCopyTimerRef.current = window.setTimeout(() => {
+        setCastLinkCopied(false);
+        castCopyTimerRef.current = null;
+      }, 2500);
+    }
+  }, [buildTvUrl]);
 
   const handleStopCast = useCallback(() => {
     const conn = presentationConnRef.current;
@@ -1017,9 +1105,11 @@ const App: React.FC = () => {
         isCasting={isCasting}
         isConnecting={isCastConnecting}
         castError={castError}
+        castLinkCopied={castLinkCopied}
         onStartCast={handleStartCast}
         onStopCast={handleStopCast}
         onOpenFullscreenTv={handleOpenFullscreenTv}
+        onCopyTvLink={handleCopyTvLink}
         t={t}
         theme={theme}
       />
